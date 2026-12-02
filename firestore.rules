@@ -1,0 +1,480 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Primitives ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSchoolOwner(schoolId) {
+      return exists(/databases/$(database)/documents/schools/$(schoolId)) &&
+        get(/databases/$(database)/documents/schools/$(schoolId)).data.ownerId == request.auth.uid;
+    }
+
+    // === Validation Blueprints ===
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'schoolId', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'schoolId', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 160
+        && isValidId(data.schoolId)
+        && data.role == 'school_admin'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchool(data, schoolId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'schoolName', 'schoolSubtitle', 'schoolLogoUrl',
+          'schoolAddress', 'schoolPhone', 'schoolEmail', 'principalName',
+          'academicYear', 'preferredLang', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'schoolName', 'schoolSubtitle', 'schoolLogoUrl',
+          'schoolAddress', 'schoolPhone', 'schoolEmail', 'principalName',
+          'academicYear', 'preferredLang', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == schoolId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 120
+        && data.schoolSubtitle is string && data.schoolSubtitle.size() <= 160
+        && data.schoolLogoUrl is string && data.schoolLogoUrl.size() <= 250000
+        && data.schoolAddress is string && data.schoolAddress.size() <= 200
+        && data.schoolPhone is string && data.schoolPhone.size() <= 40
+        && data.schoolEmail is string && data.schoolEmail.size() <= 160
+        && data.principalName is string && data.principalName.size() <= 100
+        && data.academicYear is string && data.academicYear.size() <= 40
+        && data.preferredLang in ['it', 'ar', 'fr', 'en']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data, schoolId, studentId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'ownerId', 'matricule', 'firstName', 'lastName',
+          'fullName', 'classGroup', 'status', 'avatarUrl', 'birthDate',
+          'bloodGroup', 'nationality', 'address', 'gradeAverage', 'rankInClass',
+          'attendanceRate', 'absencesCount', 'tardinessCount', 'parents',
+          'transactions', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'matricule', 'firstName', 'lastName',
+          'fullName', 'classGroup', 'status', 'avatarUrl', 'birthDate',
+          'bloodGroup', 'nationality', 'address', 'gradeAverage', 'rankInClass',
+          'attendanceRate', 'absencesCount', 'tardinessCount', 'parents',
+          'transactions', 'subjectGrades', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == studentId
+        && isValidId(data.schoolId) && data.schoolId == schoolId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.matricule is string && data.matricule.size() <= 64
+        && data.firstName is string && data.firstName.size() <= 80
+        && data.lastName is string && data.lastName.size() <= 80
+        && data.fullName is string && data.fullName.size() <= 160
+        && data.classGroup is string && data.classGroup.size() <= 80
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.avatarUrl is string && data.avatarUrl.size() <= 1000
+        && data.birthDate is string && data.birthDate.size() <= 60
+        && data.bloodGroup is string && data.bloodGroup.size() <= 16
+        && data.nationality is string && data.nationality.size() <= 80
+        && data.address is string && data.address.size() <= 200
+        && data.gradeAverage is number && data.gradeAverage >= 0 && data.gradeAverage <= 20
+        && data.rankInClass is string && data.rankInClass.size() <= 40
+        && data.attendanceRate is number && data.attendanceRate >= 0 && data.attendanceRate <= 100
+        && data.absencesCount is number && data.absencesCount >= 0
+        && data.tardinessCount is number && data.tardinessCount >= 0
+        && data.parents is list && data.parents.size() <= 10
+        && (data.parents.size() == 0 || data.parents[0] is map)
+        && data.transactions is list && data.transactions.size() <= 100
+        && (data.transactions.size() == 0 || data.transactions[0] is map)
+        && (!('subjectGrades' in data) || data.subjectGrades is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacher(data, schoolId, teacherId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'ownerId', 'fullName', 'subject', 'classGroups',
+          'email', 'phone', 'status', 'avatarUrl', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'fullName', 'subject', 'classGroups',
+          'email', 'phone', 'status', 'avatarUrl', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == teacherId
+        && isValidId(data.schoolId) && data.schoolId == schoolId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.fullName is string && data.fullName.size() <= 160
+        && data.subject is string && data.subject.size() <= 100
+        && data.classGroups is list && data.classGroups.size() <= 20
+        && (data.classGroups.size() == 0 || data.classGroups[0] is string)
+        && data.email is string && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 40
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.avatarUrl is string && data.avatarUrl.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceipt(data, schoolId, receiptId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'ownerId', 'studentName', 'studentInitials',
+          'matricule', 'amount', 'currency', 'date', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'studentName', 'studentInitials',
+          'matricule', 'amount', 'currency', 'date', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == receiptId
+        && isValidId(data.schoolId) && data.schoolId == schoolId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.studentName is string && data.studentName.size() <= 160
+        && data.studentInitials is string && data.studentInitials.size() <= 8
+        && data.matricule is string && data.matricule.size() <= 64
+        && data.amount is number && data.amount >= 0
+        && data.currency is string && data.currency.size() <= 8
+        && data.date is string && data.date.size() <= 60
+        && data.status in ['CONFIRMED', 'PARTIAL', 'PENDING']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, schoolId, notificationId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'ownerId', 'type', 'title', 'message',
+          'timeAgo', 'read', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'type', 'title', 'message',
+          'timeAgo', 'read', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == notificationId
+        && isValidId(data.schoolId) && data.schoolId == schoolId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.type in ['warning', 'registration', 'attendance', 'finance']
+        && data.title is string && data.title.size() <= 140
+        && data.message is string && data.message.size() <= 500
+        && data.timeAgo is string && data.timeAgo.size() <= 60
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data, schoolId, examId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'ownerId', 'title', 'subject', 'classGroup',
+          'date', 'totalPoints', 'averageGrade', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'title', 'subject', 'classGroup',
+          'date', 'totalPoints', 'averageGrade', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == examId
+        && isValidId(data.schoolId) && data.schoolId == schoolId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() <= 160
+        && data.subject is string && data.subject.size() <= 100
+        && data.classGroup is string && data.classGroup.size() <= 80
+        && data.date is string && data.date.size() <= 60
+        && data.totalPoints is number && data.totalPoints > 0 && data.totalPoints <= 100
+        && data.averageGrade is number && data.averageGrade >= 0 && data.averageGrade <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGrade(data, schoolId, gradeId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'ownerId', 'studentId', 'studentName',
+          'examId', 'score', 'remarks', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'studentId', 'studentName',
+          'examId', 'score', 'remarks', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == gradeId
+        && isValidId(data.schoolId) && data.schoolId == schoolId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.studentId is string && data.studentId.size() <= 128
+        && data.studentName is string && data.studentName.size() <= 160
+        && data.examId is string && data.examId.size() <= 128
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.remarks is string && data.remarks.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, schoolId, expenseId) {
+      return data.keys().hasAll([
+          'id', 'schoolId', 'ownerId', 'date', 'description', 'amount',
+          'currency', 'paymentMethod', 'status', 'type', 'category',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'schoolId', 'ownerId', 'date', 'description', 'amount',
+          'currency', 'paymentMethod', 'status', 'type', 'category',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id) && data.id == expenseId
+        && isValidId(data.schoolId) && data.schoolId == schoolId
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.date is string && data.date.size() <= 60
+        && data.description is string && data.description.size() <= 200
+        && data.amount is number && data.amount >= 0
+        && data.currency is string && data.currency.size() <= 8
+        && data.paymentMethod is string && data.paymentMethod.size() <= 60
+        && data.status in ['PAID', 'PARTIAL', 'UNPAID']
+        && data.type in ['EXPENSE', 'REVENUE']
+        && data.category is string && data.category.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // === Collection Rules ===
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && request.auth.uid == userId
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'schoolId', 'updatedAt']);
+    }
+
+    match /schools/{schoolId} {
+      allow get: if isVerifiedUser() && isValidId(schoolId) && (
+        schoolId == request.auth.uid ||
+        (resource != null && resource.data.ownerId == request.auth.uid)
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(schoolId)
+        && isValidSchool(incoming(), schoolId)
+        && schoolId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(schoolId)
+        && isValidSchool(incoming(), schoolId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'schoolName', 'schoolSubtitle', 'schoolLogoUrl', 'schoolAddress',
+            'schoolPhone', 'schoolEmail', 'principalName', 'academicYear',
+            'preferredLang', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['preferredLang', 'updatedAt'])
+        );
+
+      match /students/{studentId} {
+        allow get: if isVerifiedUser() && isValidId(schoolId) && isValidId(studentId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(schoolId) && isValidId(studentId)
+          && isValidStudent(incoming(), schoolId, studentId)
+          && isSchoolOwner(schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(studentId)
+          && isValidStudent(incoming(), schoolId, studentId)
+          && isSchoolOwner(schoolId)
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['gradeAverage', 'subjectGrades', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['transactions', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'lastName', 'fullName', 'classGroup', 'status',
+              'attendanceRate', 'absencesCount', 'tardinessCount', 'parents',
+              'address', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(studentId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /teachers/{teacherId} {
+        allow get: if isVerifiedUser() && isValidId(schoolId) && isValidId(teacherId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(schoolId) && isValidId(teacherId)
+          && isValidTeacher(incoming(), schoolId, teacherId)
+          && isSchoolOwner(schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(teacherId)
+          && isValidTeacher(incoming(), schoolId, teacherId)
+          && isSchoolOwner(schoolId)
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'subject', 'classGroups', 'email', 'phone', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(teacherId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /receipts/{receiptId} {
+        allow get: if isVerifiedUser() && isValidId(schoolId) && isValidId(receiptId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(schoolId) && isValidId(receiptId)
+          && isValidReceipt(incoming(), schoolId, receiptId)
+          && isSchoolOwner(schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(receiptId)
+          && isValidReceipt(incoming(), schoolId, receiptId)
+          && isSchoolOwner(schoolId)
+          && existing().status != 'CONFIRMED'
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'amount', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(receiptId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isVerifiedUser() && isValidId(schoolId) && isValidId(notificationId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(schoolId) && isValidId(notificationId)
+          && isValidNotification(incoming(), schoolId, notificationId)
+          && isSchoolOwner(schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(notificationId)
+          && isValidNotification(incoming(), schoolId, notificationId)
+          && isSchoolOwner(schoolId)
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(notificationId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /exams/{examId} {
+        allow get: if isVerifiedUser() && isValidId(schoolId) && isValidId(examId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(schoolId) && isValidId(examId)
+          && isValidExam(incoming(), schoolId, examId)
+          && isSchoolOwner(schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(examId)
+          && isValidExam(incoming(), schoolId, examId)
+          && isSchoolOwner(schoolId)
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['averageGrade', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'classGroup', 'date', 'totalPoints', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(examId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /grades/{gradeId} {
+        allow get: if isVerifiedUser() && isValidId(schoolId) && isValidId(gradeId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(schoolId) && isValidId(gradeId)
+          && isValidGrade(incoming(), schoolId, gradeId)
+          && isSchoolOwner(schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(gradeId)
+          && isValidGrade(incoming(), schoolId, gradeId)
+          && isSchoolOwner(schoolId)
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['score', 'remarks', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(gradeId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isVerifiedUser() && isValidId(schoolId) && isValidId(expenseId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(schoolId) && isValidId(expenseId)
+          && isValidExpense(incoming(), schoolId, expenseId)
+          && isSchoolOwner(schoolId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(expenseId)
+          && isValidExpense(incoming(), schoolId, expenseId)
+          && isSchoolOwner(schoolId)
+          && existing().status != 'PAID'
+          && incoming().id == existing().id
+          && incoming().schoolId == existing().schoolId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'amount', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(expenseId)
+          && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

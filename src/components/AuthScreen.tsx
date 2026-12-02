@@ -1,0 +1,561 @@
+import React, { useState } from 'react';
+import {
+  User,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  sendEmailVerification,
+  updateProfile,
+  signOut,
+  reload,
+} from 'firebase/auth';
+import { auth, googleProvider } from '../firebase';
+import { Language, Translations } from '../i18n/translations';
+
+interface AuthScreenProps {
+  t: Translations;
+  currentLang: Language;
+  onLanguageChange: (lang: Language) => void;
+  unverifiedUser: User | null;
+  onVerifiedRefresh: () => void;
+}
+
+type AuthMode = 'signin' | 'signup' | 'reset';
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  t,
+  currentLang,
+  onLanguageChange,
+  unverifiedUser,
+  onVerifiedRefresh,
+}) => {
+  const [mode, setMode] = useState<AuthMode>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [schoolName, setSchoolName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [showProviderHint, setShowProviderHint] = useState(false);
+
+  const mapAuthError = (err: unknown): string => {
+    const code = (err as { code?: string })?.code || '';
+    const message = (err as { message?: string })?.message || 'Authentication error';
+    if (code === 'auth/operation-not-allowed') {
+      setShowProviderHint(true);
+      return t.authEmailProviderHint;
+    }
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return currentLang === 'fr'
+        ? 'E-mail ou mot de passe incorrect.'
+        : currentLang === 'it'
+        ? 'E-mail o password non validi.'
+        : currentLang === 'ar'
+        ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'
+        : 'Invalid email or password.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return currentLang === 'fr'
+        ? 'Un compte existe déjà avec cet e-mail.'
+        : currentLang === 'it'
+        ? 'Esiste già un account con questa e-mail.'
+        : currentLang === 'ar'
+        ? 'يوجد حساب مسجل بهذا البريد بالفعل.'
+        : 'An account already exists with this email.';
+    }
+    if (code === 'auth/weak-password') {
+      return currentLang === 'fr'
+        ? 'Le mot de passe doit contenir au moins 6 caractères.'
+        : currentLang === 'it'
+        ? 'La password deve contenere almeno 6 caratteri.'
+        : currentLang === 'ar'
+        ? 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'
+        : 'Password must be at least 6 characters.';
+    }
+    if (code === 'auth/popup-closed-by-user') {
+      return currentLang === 'fr'
+        ? 'Fenêtre Google fermée avant la fin de la connexion.'
+        : currentLang === 'it'
+        ? 'Finestra Google chiusa prima del completamento.'
+        : currentLang === 'ar'
+        ? 'تم إغلاق نافذة Google قبل إتمام تسجيل الدخول.'
+        : 'Google sign-in popup was closed before completing.';
+    }
+    return message;
+  };
+
+  const handleGoogleSignIn = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setShowProviderHint(false);
+    setIsLoading(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setShowProviderHint(false);
+
+    if (mode === 'reset') {
+      if (!email.trim()) return;
+      setIsLoading(true);
+      try {
+        await sendPasswordResetEmail(auth, email.trim());
+        setSuccessMsg(t.authResetSent);
+      } catch (err) {
+        setErrorMsg(mapAuthError(err));
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    if (mode === 'signup') {
+      if (password !== confirmPassword) {
+        setErrorMsg(
+          currentLang === 'fr'
+            ? 'Les mots de passe ne correspondent pas.'
+            : currentLang === 'it'
+            ? 'Le password non coincidono.'
+            : currentLang === 'ar'
+            ? 'كلمتا المرور غير متطابقتين.'
+            : 'Passwords do not match.'
+        );
+        return;
+      }
+      setIsLoading(true);
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        if (fullName.trim()) {
+          await updateProfile(cred.user, { displayName: fullName.trim() });
+        }
+        if (schoolName.trim()) {
+          localStorage.setItem(`pending_school_${cred.user.uid}`, schoolName.trim());
+        }
+        await sendEmailVerification(cred.user);
+        setSuccessMsg(t.authVerifySent);
+      } catch (err) {
+        setErrorMsg(mapAuthError(err));
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    // mode === 'signin'
+    setIsLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!unverifiedUser) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setIsLoading(true);
+    try {
+      await sendEmailVerification(unverifiedUser);
+      setSuccessMsg(t.authVerifySent);
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!unverifiedUser) return;
+    setErrorMsg(null);
+    setIsLoading(true);
+    try {
+      await reload(unverifiedUser);
+      await unverifiedUser.getIdToken(true);
+      onVerifiedRefresh();
+      if (!auth.currentUser?.emailVerified) {
+        setErrorMsg(
+          currentLang === 'fr'
+            ? "L'e-mail n'est pas encore vérifié. Cliquez sur le lien reçu dans votre boîte mail."
+            : currentLang === 'it'
+            ? "L'e-mail non è ancora verificata. Clicca sul link ricevuto nella tua casella."
+            : currentLang === 'ar'
+            ? 'لم يتم تأكيد البريد بعد. يرجى الضغط على الرابط المرسل إلى بريدك.'
+            : 'Email is not verified yet. Please click the confirmation link in your inbox.'
+        );
+      }
+    } catch (err) {
+      setErrorMsg(mapAuthError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSignOutUnverified = async () => {
+    await signOut(auth);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+  };
+
+  return (
+    <div
+      dir={currentLang === 'ar' ? 'rtl' : 'ltr'}
+      className="min-h-screen bg-gradient-to-br from-[#f8f9ff] via-[#eef2ff] to-[#e0e7ff] flex flex-col justify-between p-4 md:p-8"
+    >
+      {/* Top Bar: Language Switcher */}
+      <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="h-9 w-9 rounded-xl bg-[#00288e] text-white flex items-center justify-center shadow-sm">
+            <span className="material-symbols-outlined text-xl">domain</span>
+          </div>
+          <div>
+            <span className="text-xs font-extrabold tracking-wider uppercase text-[#00288e] block leading-none">
+              {t.authPortalLabel}
+            </span>
+            <span className="text-[11px] text-slate-500 font-medium">{t.authTagline}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center bg-white/90 p-1 rounded-xl border border-slate-200 shadow-2xs">
+          {(['it', 'ar', 'fr', 'en'] as Language[]).map((lang) => (
+            <button
+              key={lang}
+              onClick={() => onLanguageChange(lang)}
+              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
+                currentLang === lang
+                  ? 'bg-[#00288e] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {lang === 'it' ? '🇮🇹 IT' : lang === 'ar' ? '🇸🇦 AR' : lang === 'fr' ? '🇫🇷 FR' : '🇬🇧 EN'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Auth Card */}
+      <div className="max-w-md w-full mx-auto my-8 bg-white rounded-3xl shadow-xl border border-slate-200/90 p-6 md:p-8 space-y-6">
+        {unverifiedUser ? (
+          <div className="space-y-5 text-center">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
+              <span className="material-symbols-outlined text-3xl">mark_email_unread</span>
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-xl font-extrabold text-slate-900">{t.authVerifyTitle}</h1>
+              <p className="text-xs text-slate-500 leading-relaxed">{t.authVerifySub}</p>
+              <p className="text-xs font-bold text-[#00288e] pt-1">{unverifiedUser.email}</p>
+            </div>
+
+            {errorMsg && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium text-left rtl:text-right">
+                {errorMsg}
+              </div>
+            )}
+            {successMsg && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-700 font-medium text-left rtl:text-right">
+                {successMsg}
+              </div>
+            )}
+
+            <div className="space-y-2.5 pt-2">
+              <button
+                onClick={handleCheckVerification}
+                disabled={isLoading}
+                className="w-full py-3 bg-[#00288e] hover:bg-blue-800 text-white text-xs font-bold rounded-xl transition-all shadow-sm disabled:opacity-60"
+              >
+                {t.authCheckVerifiedBtn}
+              </button>
+              <button
+                onClick={handleResendVerification}
+                disabled={isLoading}
+                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all disabled:opacity-60"
+              >
+                {t.authResendVerify}
+              </button>
+              <button
+                onClick={handleSignOutUnverified}
+                className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-red-600 transition-colors"
+              >
+                {t.authSwitchAccount}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="space-y-1.5 text-center">
+              <h1 className="text-2xl font-extrabold text-[#0b1c30] tracking-tight">
+                {mode === 'signin'
+                  ? t.authSignInTitle
+                  : mode === 'signup'
+                  ? t.authSignUpTitle
+                  : t.authResetTitle}
+              </h1>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {mode === 'signin'
+                  ? t.authSignInSub
+                  : mode === 'signup'
+                  ? t.authSignUpSub
+                  : t.authResetSub}
+              </p>
+            </div>
+
+            {/* Mode Switcher Tabs (Sign In / Sign Up) */}
+            {mode !== 'reset' && (
+              <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('signin');
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                    mode === 'signin'
+                      ? 'bg-white text-[#00288e] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.authSignInBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('signup');
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                    mode === 'signup'
+                      ? 'bg-white text-[#00288e] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.authSignUpBtn}
+                </button>
+              </div>
+            )}
+
+            {/* Google Sign-In Button */}
+            {mode !== 'reset' && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={isLoading}
+                  className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl flex items-center justify-center gap-3 text-xs font-bold text-slate-800 shadow-2xs transition-all active:scale-[0.99] disabled:opacity-60"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                  <span>{t.authContinueWithGoogle}</span>
+                </button>
+
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-slate-200"></div>
+                  <span className="shrink mx-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                    {t.authOrWithEmail}
+                  </span>
+                  <div className="flex-grow border-t border-slate-200"></div>
+                </div>
+              </>
+            )}
+
+            {/* Alerts */}
+            {errorMsg && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium space-y-1">
+                <p>{errorMsg}</p>
+                {showProviderHint && (
+                  <p className="text-[11px] text-red-600/90">
+                    Firebase Console → Authentication → Sign-in method → Email/Password
+                  </p>
+                )}
+              </div>
+            )}
+            {successMsg && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-700 font-medium">
+                {successMsg}
+              </div>
+            )}
+
+            {/* Email Form */}
+            <form onSubmit={handleEmailAuth} className="space-y-3.5">
+              {mode === 'signup' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {t.authSchoolNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={schoolName}
+                      onChange={(e) => setSchoolName(e.target.value)}
+                      placeholder="Ex: Institut Al-Noor / Scuola Al-Fajr"
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {t.authFullNameLabel}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Ex: Ahmed Benali"
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {t.authEmailLabel}
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="direction@myschool.org"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+                />
+              </div>
+
+              {mode !== 'reset' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700">
+                      {t.authPasswordLabel}
+                    </label>
+                    {mode === 'signin' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('reset');
+                          setErrorMsg(null);
+                          setSuccessMsg(null);
+                        }}
+                        className="text-[11px] font-semibold text-[#00288e] hover:underline"
+                      >
+                        {t.authForgotPassword}
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rtl:right-auto rtl:left-3 text-slate-400 hover:text-slate-700"
+                    >
+                      <span className="material-symbols-outlined text-lg">
+                        {showPassword ? 'visibility_off' : 'visibility'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mode === 'signup' && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    {t.authConfirmPasswordLabel}
+                  </label>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3 bg-[#00288e] hover:bg-[#1e40af] text-white text-xs font-bold rounded-xl shadow-sm transition-all active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2"
+              >
+                {isLoading && (
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                )}
+                <span>
+                  {mode === 'signin'
+                    ? t.authSignInBtn
+                    : mode === 'signup'
+                    ? t.authSignUpBtn
+                    : t.authSendResetBtn}
+                </span>
+              </button>
+            </form>
+
+            {mode === 'reset' && (
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('signin');
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className="text-xs font-bold text-[#00288e] hover:underline"
+                >
+                  {t.authBackToSignIn}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Footer note */}
+      <div className="text-center text-[11px] text-slate-400 font-medium">
+        © {new Date().getFullYear()} • {t.authTagline}
+      </div>
+    </div>
+  );
+};
