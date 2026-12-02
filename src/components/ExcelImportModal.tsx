@@ -149,7 +149,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 const localFallback = (localResult.teachers[idx] || {}) as Partial<ParsedTeacherRow>;
                 return {
                   fullName: it.fullName || localFallback.fullName || `Professeur ${idx + 1}`,
-                  subject: it.subject || localFallback.subject || 'Coran & Tajwid',
+                  subject: it.subject || localFallback.subject || 'Coran et Tajwid',
                   classGroups: it.classGroups || localFallback.classGroups || ['6ème A'],
                   email: it.email || localFallback.email,
                   phone: it.phone || localFallback.phone,
@@ -289,12 +289,9 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           ],
           transactions,
           subjectGrades: {
-            'Coran & Tajwid': st.gradeAverage || 16,
-            'Langue Arabe': st.gradeAverage ? Math.min(20, st.gradeAverage + 0.5) : 16,
-            'Éducation Islamique': st.gradeAverage || 17,
-            'Mathématiques': st.gradeAverage ? Math.max(10, st.gradeAverage - 1) : 15,
-            'Français': st.gradeAverage || 15,
-            'Histoire & Géo': st.gradeAverage || 15.5,
+            'Coran et Tajwid': st.gradeAverage || 16,
+            'Langue arabe': st.gradeAverage ? Math.min(20, st.gradeAverage + 0.5) : 16,
+            'Éducation islamique': st.gradeAverage || 17,
           },
         };
       });

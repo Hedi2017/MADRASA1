@@ -3,6 +3,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   collection,
   writeBatch,
   serverTimestamp,
@@ -343,6 +344,44 @@ export async function saveStudentToFirestore(student: Student, schoolId: string,
   }
 }
 
+export async function updateStudentInFirestore(student: Student, schoolId: string) {
+  const safeId = sanitizeId(student.id, 'std');
+  const path = `schools/${schoolId}/students/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'schools', schoolId, 'students', safeId), {
+      matricule: clampStr(student.matricule, 64, `STD-${Date.now()}`),
+      firstName: clampStr(student.firstName, 80, 'Student'),
+      lastName: clampStr(student.lastName, 80, ''),
+      fullName: clampStr(student.fullName, 160, 'Student'),
+      classGroup: clampStr(student.classGroup, 80, '6ème A'),
+      status: student.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+      birthDate: clampStr(student.birthDate, 60, ''),
+      bloodGroup: clampStr(student.bloodGroup, 16, 'O+'),
+      nationality: clampStr(student.nationality, 80, ''),
+      address: clampStr(student.address, 200, ''),
+      attendanceRate: Number.isFinite(student.attendanceRate)
+        ? Math.min(100, Math.max(0, student.attendanceRate))
+        : 98,
+      absencesCount: Math.max(0, Math.floor(student.absencesCount || 0)),
+      tardinessCount: Math.max(0, Math.floor(student.tardinessCount || 0)),
+      parents: Array.isArray(student.parents) ? student.parents.slice(0, 10) : [],
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStudentFromFirestore(studentId: string, schoolId: string) {
+  const safeId = sanitizeId(studentId, 'std');
+  const path = `schools/${schoolId}/students/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'schools', schoolId, 'students', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function updateStudentGradesInFirestore(
   studentId: string,
   gradeAverage: number,
@@ -400,6 +439,36 @@ export async function saveTeacherToFirestore(teacher: Teacher, schoolId: string,
     await setDoc(doc(db, 'schools', schoolId, 'teachers', safeId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateTeacherInFirestore(teacher: Teacher, schoolId: string) {
+  const safeId = sanitizeId(teacher.id, 'prof');
+  const path = `schools/${schoolId}/teachers/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'schools', schoolId, 'teachers', safeId), {
+      fullName: clampStr(teacher.fullName, 160, 'Teacher'),
+      subject: clampStr(teacher.subject, 100, 'Coran et Tajwid'),
+      classGroups: Array.isArray(teacher.classGroups)
+        ? teacher.classGroups.slice(0, 20).map((c) => clampStr(c, 80)).filter(Boolean)
+        : [],
+      email: clampStr(teacher.email, 160, ''),
+      phone: clampStr(teacher.phone, 40, ''),
+      status: teacher.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteTeacherFromFirestore(teacherId: string, schoolId: string) {
+  const safeId = sanitizeId(teacherId, 'prof');
+  const path = `schools/${schoolId}/teachers/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'schools', schoolId, 'teachers', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

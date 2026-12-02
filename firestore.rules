@@ -327,9 +327,10 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['gradeAverage', 'subjectGrades', 'updatedAt']) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['transactions', 'updatedAt']) ||
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'firstName', 'lastName', 'fullName', 'classGroup', 'status',
-              'attendanceRate', 'absencesCount', 'tardinessCount', 'parents',
-              'address', 'updatedAt'
+              'matricule', 'firstName', 'lastName', 'fullName', 'classGroup', 'status',
+              'avatarUrl', 'birthDate', 'bloodGroup', 'nationality', 'address',
+              'gradeAverage', 'rankInClass', 'attendanceRate', 'absencesCount',
+              'tardinessCount', 'parents', 'subjectGrades', 'updatedAt'
             ])
           );
         allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(studentId)
@@ -355,7 +356,9 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'subject', 'classGroups', 'email', 'phone', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'subject', 'classGroups', 'email', 'phone', 'status', 'avatarUrl', 'updatedAt'
+            ])
           );
         allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(teacherId)
           && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;

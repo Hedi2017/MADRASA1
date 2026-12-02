@@ -21,10 +21,14 @@ import {
   createSchoolAndUser,
   updateSchoolProfileDoc,
   saveStudentToFirestore,
+  updateStudentInFirestore,
+  deleteStudentFromFirestore,
   updateStudentGradesInFirestore,
   updateStudentTransactionsInFirestore,
   saveReceiptToFirestore,
   saveTeacherToFirestore,
+  updateTeacherInFirestore,
+  deleteTeacherFromFirestore,
   toggleTeacherStatusInFirestore,
   saveNotificationToFirestore,
   saveStudentsBatchToFirestore,
@@ -47,6 +51,9 @@ import { ReportsView } from './components/ReportsView';
 
 import {
   AddStudentModal,
+  EditStudentModal,
+  EditTeacherModal,
+  ConfirmDeleteModal,
   AttendanceModal,
   AddPaymentModal,
   PrintableReceiptModal,
@@ -78,6 +85,13 @@ export default function App() {
 
   // Modal Dialog states
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
+  const [deletingTarget, setDeletingTarget] = useState<{
+    type: 'student' | 'teacher';
+    id: string;
+    name: string;
+  } | null>(null);
   const [isAttendanceOpen, setIsAttendanceOpen] = useState(false);
   const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
   const [isPlanningOpen, setIsPlanningOpen] = useState(false);
@@ -548,6 +562,37 @@ export default function App() {
     await toggleTeacherStatusInFirestore(teacherId, nextStatus, schoolProfile.id);
   };
 
+  const handleUpdateStudentSubmit = async (updatedStudent: Student) => {
+    if (!schoolProfile) return;
+    setStudents((prev) => prev.map((s) => (s.id === updatedStudent.id ? updatedStudent : s)));
+    setSelectedStudent((prev) => (prev?.id === updatedStudent.id ? updatedStudent : prev));
+    await updateStudentInFirestore(updatedStudent, schoolProfile.id);
+  };
+
+  const handleUpdateTeacherSubmit = async (updatedTeacher: Teacher) => {
+    if (!schoolProfile) return;
+    setTeachers((prev) => prev.map((tc) => (tc.id === updatedTeacher.id ? updatedTeacher : tc)));
+    await updateTeacherInFirestore(updatedTeacher, schoolProfile.id);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!schoolProfile || !deletingTarget) return;
+    if (deletingTarget.type === 'student') {
+      await deleteStudentFromFirestore(deletingTarget.id, schoolProfile.id);
+      setStudents((prev) => prev.filter((s) => s.id !== deletingTarget.id));
+      if (selectedStudent?.id === deletingTarget.id) {
+        setSelectedStudent(null);
+        if (currentTab === 'student-detail') {
+          setCurrentTab('students');
+        }
+      }
+    } else {
+      await deleteTeacherFromFirestore(deletingTarget.id, schoolProfile.id);
+      setTeachers((prev) => prev.filter((tc) => tc.id !== deletingTarget.id));
+    }
+    setDeletingTarget(null);
+  };
+
   // 1. Auth loading gate
   if (!authReady) {
     return (
@@ -649,6 +694,10 @@ export default function App() {
             students={students}
             onSelectStudent={handleSelectStudent}
             onAddStudent={() => setIsAddStudentOpen(true)}
+            onEditStudent={(st) => setEditingStudent(st)}
+            onDeleteStudent={(st) =>
+              setDeletingTarget({ type: 'student', id: st.id, name: st.fullName })
+            }
             onOpenExcelImport={() => handleOpenExcelImport('students')}
           />
         )}
@@ -659,7 +708,10 @@ export default function App() {
             currentLang={currentLang}
             student={selectedStudent}
             onBack={() => setCurrentTab('students')}
-            onEditStudent={() => setIsAddStudentOpen(true)}
+            onEditStudent={(st) => setEditingStudent(st)}
+            onDeleteStudent={(st) =>
+              setDeletingTarget({ type: 'student', id: st.id, name: st.fullName })
+            }
             onGenerateReportCard={() => setIsReportCardOpen(true)}
             onAddTransaction={() => setIsAddPaymentOpen(true)}
           />
@@ -671,6 +723,10 @@ export default function App() {
             currentLang={currentLang}
             teachers={teachers}
             onAddTeacher={handleAddTeacher}
+            onEditTeacher={(tc) => setEditingTeacher(tc)}
+            onDeleteTeacher={(tc) =>
+              setDeletingTarget({ type: 'teacher', id: tc.id, name: tc.fullName })
+            }
             onToggleStatus={handleToggleTeacherStatus}
             onOpenExcelImport={() => handleOpenExcelImport('teachers')}
           />
@@ -863,6 +919,38 @@ export default function App() {
         isOpen={isAddStudentOpen}
         onClose={() => setIsAddStudentOpen(false)}
         onSubmit={handleAddStudentSubmit}
+      />
+
+      <EditStudentModal
+        t={t}
+        isOpen={Boolean(editingStudent)}
+        onClose={() => setEditingStudent(null)}
+        student={editingStudent}
+        onSubmit={handleUpdateStudentSubmit}
+        onRequestDelete={(st) =>
+          setDeletingTarget({ type: 'student', id: st.id, name: st.fullName })
+        }
+      />
+
+      <EditTeacherModal
+        t={t}
+        currentLang={currentLang}
+        isOpen={Boolean(editingTeacher)}
+        onClose={() => setEditingTeacher(null)}
+        teacher={editingTeacher}
+        onSubmit={handleUpdateTeacherSubmit}
+        onRequestDelete={(tc) =>
+          setDeletingTarget({ type: 'teacher', id: tc.id, name: tc.fullName })
+        }
+      />
+
+      <ConfirmDeleteModal
+        t={t}
+        isOpen={Boolean(deletingTarget)}
+        onClose={() => setDeletingTarget(null)}
+        onConfirm={handleConfirmDelete}
+        itemType={deletingTarget?.type || 'student'}
+        itemName={deletingTarget?.name || ''}
       />
 
       <AttendanceModal

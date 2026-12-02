@@ -14,6 +14,7 @@ interface StudentProfileViewProps {
   student: Student;
   onBack: () => void;
   onEditStudent: (student: Student) => void;
+  onDeleteStudent: (student: Student) => void;
   onGenerateReportCard: (student: Student) => void;
   onAddTransaction: (student: Student) => void;
 }
@@ -24,6 +25,7 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   student,
   onBack,
   onEditStudent,
+  onDeleteStudent,
   onGenerateReportCard,
   onAddTransaction,
 }) => {
@@ -100,6 +102,14 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
               >
                 <span className="material-symbols-outlined text-base">description</span>
                 {t.generateReportCard}
+              </button>
+
+              <button
+                onClick={() => onDeleteStudent(student)}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 rounded-lg font-semibold text-xs transition-all active:scale-95"
+              >
+                <span className="material-symbols-outlined text-base">delete_forever</span>
+                {t.deletePermanent}
               </button>
             </div>
           </div>

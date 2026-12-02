@@ -1907,12 +1907,9 @@ export const COMPREHENSIVE_STUDENTS: Student[] = RAW_STUDENTS.map((st, idx) => {
   // Subject grades calculated logically around their gradeAverage
   const avg = st.gradeAverage;
   const subjectGrades: Record<string, number> = {
-    'Coran & Tajwid': Math.min(20, Math.max(8, Math.round((avg + 0.8) * 10) / 10)),
-    'Langue Arabe': Math.min(20, Math.max(8, Math.round((avg + 0.2) * 10) / 10)),
-    'Éducation Islamique': Math.min(20, Math.max(8, Math.round((avg + 0.9) * 10) / 10)),
-    'Mathématiques': Math.min(20, Math.max(8, Math.round((avg - 0.5) * 10) / 10)),
-    'Français': Math.min(20, Math.max(8, Math.round((avg - 0.2) * 10) / 10)),
-    'Histoire & Géo': Math.min(20, Math.max(8, Math.round((avg + 0.3) * 10) / 10)),
+    'Coran et Tajwid': Math.min(20, Math.max(8, Math.round((avg + 0.3) * 10) / 10)),
+    'Langue arabe': Math.min(20, Math.max(8, Math.round((avg - 0.1) * 10) / 10)),
+    'Éducation islamique': Math.min(20, Math.max(8, Math.round((avg + 0.5) * 10) / 10)),
   };
 
   const transactions = [];

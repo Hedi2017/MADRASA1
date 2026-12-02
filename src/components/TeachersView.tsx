@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Teacher } from '../types';
+import { Teacher, OFFICIAL_SUBJECTS } from '../types';
 import { Language, Translations } from '../i18n/translations';
-import { localizeSubject } from '../i18n/localizeData';
+import { localizeSubject, normalizeSubjectName } from '../i18n/localizeData';
 import { exportTeachersToExcel } from '../utils/excelExporter';
 
 interface TeachersViewProps {
@@ -9,6 +9,8 @@ interface TeachersViewProps {
   currentLang?: Language;
   teachers: Teacher[];
   onAddTeacher: (teacher: Teacher) => void;
+  onEditTeacher: (teacher: Teacher) => void;
+  onDeleteTeacher: (teacher: Teacher) => void;
   onToggleStatus: (teacherId: string) => void;
   onOpenExcelImport: () => void;
 }
@@ -18,6 +20,8 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   currentLang = 'fr',
   teachers,
   onAddTeacher,
+  onEditTeacher,
+  onDeleteTeacher,
   onToggleStatus,
   onOpenExcelImport,
 }) => {
@@ -27,12 +31,12 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
 
   // New Teacher Form States
   const [newFullName, setNewFullName] = useState('');
-  const [newSubject, setNewSubject] = useState('Coran & Tajwid');
+  const [newSubject, setNewSubject] = useState<string>(OFFICIAL_SUBJECTS[0]);
   const [newClasses, setNewClasses] = useState('6ème A');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
 
-  const subjects = ['all', 'Coran & Tajwid', 'Langue Arabe', 'Éducation Islamique', 'Français', 'Mathématiques'];
+  const subjects = ['all', ...OFFICIAL_SUBJECTS];
 
   const handleAddTeacherSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +66,8 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   const filteredTeachers = teachers.filter((teacher) => {
     const matchesSearch = teacher.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           teacher.email.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesSubject = selectedSubject === 'all' || teacher.subject === selectedSubject;
+    const matchesSubject =
+      selectedSubject === 'all' || normalizeSubjectName(teacher.subject) === selectedSubject;
     return matchesSearch && matchesSubject;
   });
 
@@ -300,20 +305,39 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 className="w-12 h-12 rounded-xl object-cover border border-slate-100"
               />
               <div className="flex-1 space-y-1">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-slate-900 text-sm leading-none">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-slate-900 text-sm leading-none truncate">
                     {teacher.fullName}
                   </h3>
-                  <button
-                    onClick={() => onToggleStatus(teacher.id)}
-                    className={`px-2 py-0.5 text-[10px] font-bold rounded-md ${
-                      teacher.status === 'ACTIVE'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-slate-100 text-slate-500 border border-slate-200'
-                    }`}
-                  >
-                    {teacher.status === 'ACTIVE' ? t.active : t.inactive}
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onEditTeacher(teacher)}
+                      title={t.edit}
+                      className="p-1.5 text-slate-500 hover:text-[#00288e] hover:bg-blue-50 rounded-lg transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-base">edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTeacher(teacher)}
+                      title={t.deletePermanent}
+                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-base">delete_forever</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleStatus(teacher.id)}
+                      className={`px-2 py-0.5 text-[10px] font-bold rounded-md ${
+                        teacher.status === 'ACTIVE'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      }`}
+                    >
+                      {teacher.status === 'ACTIVE' ? t.active : t.inactive}
+                    </button>
+                  </div>
                 </div>
                 <p className="text-xs font-bold text-[#00288e]">
                   {localizeSubject(teacher.subject, currentLang)}

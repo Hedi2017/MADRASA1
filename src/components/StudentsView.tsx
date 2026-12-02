@@ -9,6 +9,8 @@ interface StudentsViewProps {
   students: Student[];
   onSelectStudent: (student: Student) => void;
   onAddStudent: () => void;
+  onEditStudent: (student: Student) => void;
+  onDeleteStudent: (student: Student) => void;
   onOpenExcelImport: () => void;
 }
 
@@ -18,6 +20,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   students,
   onSelectStudent,
   onAddStudent,
+  onEditStudent,
+  onDeleteStudent,
   onOpenExcelImport,
 }) => {
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('all');
@@ -276,15 +280,40 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                     >
                       {isActive ? t.active : t.inactive}
                     </span>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectStudent(student);
-                      }}
-                      className="text-slate-400 hover:text-[#00288e] p-1 rounded-full hover:bg-slate-100 transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-lg rtl:rotate-180">chevron_right</span>
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditStudent(student);
+                        }}
+                        title={t.edit}
+                        className="text-slate-400 hover:text-[#00288e] p-1.5 rounded-lg hover:bg-blue-50 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-base">edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteStudent(student);
+                        }}
+                        title={t.deletePermanent}
+                        className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-base">delete_forever</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectStudent(student);
+                        }}
+                        className="text-slate-400 hover:text-[#00288e] p-1 rounded-full hover:bg-slate-100 transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-lg rtl:rotate-180">chevron_right</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

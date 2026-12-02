@@ -191,7 +191,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
   {
     id: 'prof-1',
     fullName: 'Prof. Yassine Mansouri',
-    subject: 'Coran & Tajwid',
+    subject: 'Coran et Tajwid',
     classGroups: ['4ème Année - Groupe B', '6ème A', '6ème B'],
     email: 'yassine.mansouri@madrasa.com',
     phone: '+212 661 99 88 77',
@@ -201,7 +201,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
   {
     id: 'prof-2',
     fullName: 'Prof. Amina El Amrani',
-    subject: 'Langue Arabe',
+    subject: 'Langue arabe',
     classGroups: ['6ème A', '6ème B', 'CM2'],
     email: 'amina.elamrani@madrasa.com',
     phone: '+212 663 55 44 33',
@@ -211,7 +211,7 @@ export const INITIAL_TEACHERS: Teacher[] = [
   {
     id: 'prof-3',
     fullName: 'Prof. Rachid Bennani',
-    subject: 'Éducation Islamique',
+    subject: 'Éducation islamique',
     classGroups: ['4ème Année - Groupe B', 'CM2'],
     email: 'rachid.bennani@madrasa.com',
     phone: '+212 664 11 22 33',
@@ -220,10 +220,10 @@ export const INITIAL_TEACHERS: Teacher[] = [
   },
   {
     id: 'prof-4',
-    fullName: 'Prof. Sophie Dubois',
-    subject: 'Français',
+    fullName: 'Prof. Khadija Al-Hassani',
+    subject: 'Coran et Tajwid',
     classGroups: ['6ème A', '6ème B'],
-    email: 'sophie.dubois@madrasa.com',
+    email: 'khadija.alhassani@madrasa.com',
     phone: '+212 665 77 88 99',
     status: 'ACTIVE',
     avatarUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCgw6ZYlJkZyOcuHLYp_zZWdkk5ytjXny9jpy1H6thk1T6nSTgg2sOGdi5iwjtLVo9XyW03OvouOk7LtXWi08VHUqMc_GXHm4hxTfoQmy-xLo3ltnATfMK9XWHKYHX2URwq-iRnMxsmcfH3aGNghkpl4Sqs5kpMh7mu-3hU_x0x6hydXQGOPWOTIoMrZS54U2GIu0OiGAzhntFaJh450gUgX8EH6MT8mYyzgMlUzvEfRoL5pxMx0O3wf98iqnl_U0O-wCmcnojhZ2Q'
@@ -234,7 +234,7 @@ export const INITIAL_EXAMS: Exam[] = [
   {
     id: 'exam-1',
     title: 'Évaluation de Récitation du Coran (Trimestre 1)',
-    subject: 'Coran & Tajwid',
+    subject: 'Coran et Tajwid',
     classGroup: '6ème A',
     date: '12 Mai 2024',
     totalPoints: 20,
@@ -243,7 +243,7 @@ export const INITIAL_EXAMS: Exam[] = [
   {
     id: 'exam-2',
     title: 'Examen Écrit d\'Arabe - Grammaire & Dictée',
-    subject: 'Langue Arabe',
+    subject: 'Langue arabe',
     classGroup: '6ème A',
     date: '15 Mai 2024',
     totalPoints: 20,
@@ -252,7 +252,7 @@ export const INITIAL_EXAMS: Exam[] = [
   {
     id: 'exam-3',
     title: 'Test Mensuel d\'Éducation Islamique',
-    subject: 'Éducation Islamique',
+    subject: 'Éducation islamique',
     classGroup: '4ème Année - Groupe B',
     date: '08 Mai 2024',
     totalPoints: 20,
@@ -260,12 +260,12 @@ export const INITIAL_EXAMS: Exam[] = [
   },
   {
     id: 'exam-4',
-    title: 'Devoir de Mathématiques - Fractions & Géométrie',
-    subject: 'Mathématiques',
+    title: 'Évaluation de Récitation du Coran (Trimestre 1)',
+    subject: 'Coran et Tajwid',
     classGroup: '6ème B',
     date: '10 Mai 2024',
     totalPoints: 20,
-    averageGrade: 14.8
+    averageGrade: 16.2
   }
 ];
 

@@ -1,5 +1,11 @@
 export type NavigationTab = 'dashboard' | 'students' | 'student-detail' | 'teachers' | 'exams' | 'finance' | 'reports' | 'more';
 
+export const OFFICIAL_SUBJECTS = [
+  'Coran et Tajwid',
+  'Langue arabe',
+  'Éducation islamique',
+] as const;
+
 export type StudentStatus = 'ACTIVE' | 'INACTIVE';
 
 export interface SchoolProfile {

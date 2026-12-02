@@ -483,7 +483,7 @@ export function parseExcelBuffer(
       normMap['subject'] ||
       normMap['disciplina'] ||
       normMap['cours'] ||
-      'Coran & Tajwid';
+      'Coran et Tajwid';
 
     const rawClasses =
       normMap['classes'] ||
@@ -631,7 +631,7 @@ export function parseExcelBuffer(
       normMap['matiere'] ||
       normMap['subject'] ||
       normMap['disciplina'] ||
-      'Coran & Tajwid';
+      'Coran et Tajwid';
 
     const rawScore =
       normMap['note'] ||
@@ -763,7 +763,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
     const sampleTeachers = [
       {
         Nom_Complet: 'Prof. Yassine Berrada',
-        Matière: 'Coran & Tajwid',
+        Matière: 'Coran et Tajwid',
         Classes: '6ème A, 6ème B, CM2',
         Email: 'yassine.berrada@madrasa.com',
         Téléphone: '+212 661 11 22 33',
@@ -771,7 +771,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
       },
       {
         Nom_Complet: 'Prof. Layla Kabbaj',
-        Matière: 'Langue Arabe',
+        Matière: 'Langue arabe',
         Classes: '6ème A, 4ème Année',
         Email: 'layla.kabbaj@madrasa.com',
         Téléphone: '+212 662 22 33 44',
@@ -779,7 +779,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
       },
       {
         Nom_Complet: 'Prof. Tariq Alami',
-        Matière: 'Éducation Islamique',
+        Matière: 'Éducation islamique',
         Classes: '6ème B, CM2',
         Email: 'tariq.alami@madrasa.com',
         Téléphone: '+212 663 33 44 55',
@@ -853,7 +853,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
         Élève: 'Youssef Benali',
         Matricule: 'STD-2024-501',
         Classe: '6ème A',
-        Matière: 'Coran & Tajwid',
+        Matière: 'Coran et Tajwid',
         Note: 18.5,
         Sur: 20,
         Date: '20/05/2024',
@@ -863,7 +863,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
         Élève: 'Khadija El Mansouri',
         Matricule: 'STD-2024-502',
         Classe: '6ème B',
-        Matière: 'Langue Arabe',
+        Matière: 'Langue arabe',
         Note: 16.5,
         Sur: 20,
         Date: '20/05/2024',
@@ -873,7 +873,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
         Élève: 'Mamadou Traoré',
         Matricule: 'STD-2024-503',
         Classe: 'CM2',
-        Matière: 'Éducation Islamique',
+        Matière: 'Éducation islamique',
         Note: 15.0,
         Sur: 20,
         Date: '22/05/2024',

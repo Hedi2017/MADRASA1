@@ -370,6 +370,18 @@ export interface Translations {
   colStudentSingle: string;
   rowsAnalyzedReady: string;
   selectOrDragToStart: string;
+  // Edit & Delete Students / Teachers
+  editStudentTitle: string;
+  editStudentSub: string;
+  editTeacherTitle: string;
+  editTeacherSub: string;
+  saveChanges: string;
+  deletePermanent: string;
+  confirmDeleteTitle: string;
+  confirmDeleteStudentMsg: string;
+  confirmDeleteTeacherMsg: string;
+  confirmDeleteIrreversible: string;
+  statusLabel: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -696,9 +708,9 @@ export const translations: Record<Language, Translations> = {
     backLabel: "Indietro",
     conductExemplary: "Esemplare",
     steadyOverallProgress: "Andamento globale continuo",
-    planSubject1: "Lingua Araba & Tajwid",
-    planSubject2: "Educazione Islamica & Hadith",
-    planSubject3: "Matematica & Logica",
+    planSubject1: "Corano e Tajwid",
+    planSubject2: "Lingua araba",
+    planSubject3: "Educazione islamica",
     roomLabel: "Aula",
     excelReadError: "Errore durante la lettura del file Excel.",
     excelSheetError: "Errore durante il cambio di foglio.",
@@ -735,6 +747,17 @@ export const translations: Record<Language, Translations> = {
     colStudentSingle: "Studente",
     rowsAnalyzedReady: "righe analizzate e pronte per essere inserite in",
     selectOrDragToStart: "Seleziona o trascina un file per iniziare",
+    editStudentTitle: "Modifica Scheda Studente",
+    editStudentSub: "Aggiorna i dati anagrafici, la classe e il tutore",
+    editTeacherTitle: "Modifica Scheda Insegnante",
+    editTeacherSub: "Aggiorna materia, classi assegnate e contatti",
+    saveChanges: "Salva Modifiche",
+    deletePermanent: "Elimina Definitivamente",
+    confirmDeleteTitle: "Conferma Eliminazione Definitiva",
+    confirmDeleteStudentMsg: "Stai per eliminare definitivamente la scheda dello studente",
+    confirmDeleteTeacherMsg: "Stai per eliminare definitivamente la scheda dell'insegnante",
+    confirmDeleteIrreversible: "Questa azione è irreversibile. Tutti i dati di questa scheda verranno rimossi dal database.",
+    statusLabel: "Stato",
   },
   ar: {
     appName: "مدرسة مانيجر",
@@ -1059,9 +1082,9 @@ export const translations: Record<Language, Translations> = {
     backLabel: "رجوع",
     conductExemplary: "ممتاز",
     steadyOverallProgress: "تقدم عام مستمر",
-    planSubject1: "اللغة العربية والتجويد",
-    planSubject2: "التربية الإسلامية والحديث",
-    planSubject3: "الرياضيات والمنطق",
+    planSubject1: "القرآن والتجويد",
+    planSubject2: "اللغة العربية",
+    planSubject3: "التربية الإسلامية",
     roomLabel: "القاعة",
     excelReadError: "خطأ أثناء قراءة ملف إكسيل.",
     excelSheetError: "خطأ أثناء تغيير ورقة العمل.",
@@ -1098,6 +1121,17 @@ export const translations: Record<Language, Translations> = {
     colStudentSingle: "الطالب",
     rowsAnalyzedReady: "صفوف تم تحليلها وجاهزة للإدراج في",
     selectOrDragToStart: "اختر ملفاً أو اسحبه للبدء",
+    editStudentTitle: "تعديل ملف الطالب",
+    editStudentSub: "تحديث البيانات الشخصية والفصل وولي الأمر",
+    editTeacherTitle: "تعديل ملف المدرس",
+    editTeacherSub: "تحديث المادة والفصول المسندة ومعلومات الاتصال",
+    saveChanges: "حفظ التعديلات",
+    deletePermanent: "حذف نهائي",
+    confirmDeleteTitle: "تأكيد الحذف النهائي",
+    confirmDeleteStudentMsg: "أنت على وشك حذف ملف الطالب نهائياً:",
+    confirmDeleteTeacherMsg: "أنت على وشك حذف ملف المدرس نهائياً:",
+    confirmDeleteIrreversible: "هذا الإجراء نهائي ولا يمكن التراجع عنه. سيتم مسح هذا الملف من قاعدة البيانات.",
+    statusLabel: "الحالة",
   },
   fr: {
     appName: "MADRASA MANAGER",
@@ -1422,9 +1456,9 @@ export const translations: Record<Language, Translations> = {
     backLabel: "Retour",
     conductExemplary: "Exemplaire",
     steadyOverallProgress: "Progression globale continue",
-    planSubject1: "Langue Arabe & Tajwid",
-    planSubject2: "Éducation Islamique & Hadith",
-    planSubject3: "Mathématiques & Logique",
+    planSubject1: "Coran et Tajwid",
+    planSubject2: "Langue arabe",
+    planSubject3: "Éducation islamique",
     roomLabel: "Salle",
     excelReadError: "Erreur lors de la lecture du fichier Excel.",
     excelSheetError: "Erreur lors du changement de feuille.",
@@ -1461,6 +1495,17 @@ export const translations: Record<Language, Translations> = {
     colStudentSingle: "Élève",
     rowsAnalyzedReady: "ligne(s) analysée(s) et prête(s) à être insérée(s) dans",
     selectOrDragToStart: "Sélectionnez ou glissez un fichier pour démarrer",
+    editStudentTitle: "Modifier la Fiche de l'Élève",
+    editStudentSub: "Mettre à jour les informations, la classe et le tuteur",
+    editTeacherTitle: "Modifier la Fiche de l'Enseignant",
+    editTeacherSub: "Mettre à jour la matière, les classes et les coordonnées",
+    saveChanges: "Enregistrer les modifications",
+    deletePermanent: "Éliminer définitivement",
+    confirmDeleteTitle: "Confirmer la suppression définitive",
+    confirmDeleteStudentMsg: "Vous êtes sur le point d'éliminer définitivement la fiche de l'élève :",
+    confirmDeleteTeacherMsg: "Vous êtes sur le point d'éliminer définitivement la fiche de l'enseignant :",
+    confirmDeleteIrreversible: "Cette action est irréversible. La fiche sera supprimée définitivement de la base de données.",
+    statusLabel: "Statut",
   },
   en: {
     appName: "MADRASA MANAGER",
@@ -1785,9 +1830,9 @@ export const translations: Record<Language, Translations> = {
     backLabel: "Back",
     conductExemplary: "Exemplary",
     steadyOverallProgress: "Steady overall progress",
-    planSubject1: "Arabic & Tajwid",
-    planSubject2: "Islamic Studies & Hadith",
-    planSubject3: "Mathematics & Logic",
+    planSubject1: "Quran and Tajwid",
+    planSubject2: "Arabic language",
+    planSubject3: "Islamic education",
     roomLabel: "Room",
     excelReadError: "Error reading Excel file.",
     excelSheetError: "Error switching worksheet.",
@@ -1824,5 +1869,16 @@ export const translations: Record<Language, Translations> = {
     colStudentSingle: "Student",
     rowsAnalyzedReady: "row(s) analyzed and ready to import into",
     selectOrDragToStart: "Select or drag a file to get started",
+    editStudentTitle: "Edit Student Record",
+    editStudentSub: "Update personal details, class assignment, and guardian",
+    editTeacherTitle: "Edit Teacher Record",
+    editTeacherSub: "Update subject, assigned classes, and contact details",
+    saveChanges: "Save Changes",
+    deletePermanent: "Delete Permanently",
+    confirmDeleteTitle: "Confirm Permanent Deletion",
+    confirmDeleteStudentMsg: "You are about to permanently delete the student record:",
+    confirmDeleteTeacherMsg: "You are about to permanently delete the teacher record:",
+    confirmDeleteIrreversible: "This action cannot be undone. This record will be permanently removed from the database.",
+    statusLabel: "Status",
   },
 };

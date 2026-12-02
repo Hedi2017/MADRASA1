@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
-import { Student, SchoolProfile } from '../types';
+import { Student, SchoolProfile, OFFICIAL_SUBJECTS } from '../types';
 import { Language, Translations } from '../i18n/translations';
-import { localizeSubject } from '../i18n/localizeData';
+import { localizeSubject, normalizeSubjectName } from '../i18n/localizeData';
 import { SchoolLogoAvatar } from '../utils/schoolLogoHelper';
 
 interface PrintableReportCardModalProps {
@@ -25,22 +25,27 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
 
   if (!isOpen || !student) return null;
 
-  const gradesDict = student.subjectGrades || {
-    'Coran & Tajwid': 17.5,
-    'Langue Arabe': 16.0,
-    'Éducation Islamique': 18.0,
-    'Mathématiques': 15.0,
-    'Français': 16.5,
-    'Histoire & Géo': 15.5,
+  const normalizedGrades: Record<string, number> = {};
+  if (student.subjectGrades) {
+    Object.entries(student.subjectGrades).forEach(([rawKey, val]) => {
+      const canonical = normalizeSubjectName(rawKey);
+      if ((OFFICIAL_SUBJECTS as readonly string[]).includes(canonical)) {
+        normalizedGrades[canonical] = Number(val);
+      }
+    });
+  }
+
+  const fallbackAvg = Number.isFinite(student.gradeAverage) ? student.gradeAverage : 15.0;
+  const gradesDict: Record<string, number> = {
+    'Coran et Tajwid': normalizedGrades['Coran et Tajwid'] ?? Math.min(20, Number((fallbackAvg + 0.3).toFixed(1))),
+    'Langue arabe': normalizedGrades['Langue arabe'] ?? Math.min(20, Number(fallbackAvg.toFixed(1))),
+    'Éducation islamique': normalizedGrades['Éducation islamique'] ?? Math.min(20, Number((fallbackAvg + 0.5).toFixed(1))),
   };
 
   const subjectCoefficients: Record<string, number> = {
-    'Coran & Tajwid': 3,
-    'Langue Arabe': 3,
-    'Éducation Islamique': 2,
-    'Mathématiques': 2,
-    'Français': 2,
-    'Histoire & Géo': 1,
+    'Coran et Tajwid': 3,
+    'Langue arabe': 3,
+    'Éducation islamique': 2,
   };
 
   const defaultRemark =
@@ -55,10 +60,10 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
   let totalPoints = 0;
   let totalCoefficients = 0;
 
-  const subjectsList = Object.keys(gradesDict).map((subject) => {
+  const subjectsList = OFFICIAL_SUBJECTS.map((subject) => {
     const score = gradesDict[subject];
     const coeff = subjectCoefficients[subject] || 2;
-    const weighted = score * coeff;
+    const weighted = Number((score * coeff).toFixed(1));
     totalPoints += weighted;
     totalCoefficients += coeff;
 

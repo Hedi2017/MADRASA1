@@ -2,67 +2,45 @@ import { Language } from './translations';
 import { NotificationItem } from '../types';
 
 const SUBJECT_MAP: Record<string, Record<Language, string>> = {
-  'coran & tajwid': {
-    it: 'Corano & Tajwid',
+  'coran et tajwid': {
+    it: 'Corano e Tajwid',
     ar: 'القرآن والتجويد',
-    fr: 'Coran & Tajwid',
-    en: 'Quran & Tajwid',
+    fr: 'Coran et Tajwid',
+    en: 'Quran and Tajwid',
+  },
+  'coran & tajwid': {
+    it: 'Corano e Tajwid',
+    ar: 'القرآن والتجويد',
+    fr: 'Coran et Tajwid',
+    en: 'Quran and Tajwid',
   },
   'langue arabe': {
-    it: 'Lingua Araba',
+    it: 'Lingua araba',
     ar: 'اللغة العربية',
-    fr: 'Langue Arabe',
-    en: 'Arabic Language',
+    fr: 'Langue arabe',
+    en: 'Arabic language',
   },
   'éducation islamique': {
-    it: 'Educazione Islamica',
+    it: 'Educazione islamica',
     ar: 'التربية الإسلامية',
-    fr: 'Éducation Islamique',
-    en: 'Islamic Studies',
+    fr: 'Éducation islamique',
+    en: 'Islamic education',
   },
   'education islamique': {
-    it: 'Educazione Islamica',
+    it: 'Educazione islamica',
     ar: 'التربية الإسلامية',
-    fr: 'Éducation Islamique',
-    en: 'Islamic Studies',
-  },
-  'français': {
-    it: 'Francese',
-    ar: 'اللغة الفرنسية',
-    fr: 'Français',
-    en: 'French',
-  },
-  'francais': {
-    it: 'Francese',
-    ar: 'اللغة الفرنسية',
-    fr: 'Français',
-    en: 'French',
-  },
-  'mathématiques': {
-    it: 'Matematica',
-    ar: 'الرياضيات',
-    fr: 'Mathématiques',
-    en: 'Mathematics',
-  },
-  'mathematiques': {
-    it: 'Matematica',
-    ar: 'الرياضيات',
-    fr: 'Mathématiques',
-    en: 'Mathematics',
-  },
-  'histoire & géo': {
-    it: 'Storia & Geografia',
-    ar: 'التاريخ والجغرافيا',
-    fr: 'Histoire & Géo',
-    en: 'History & Geography',
-  },
-  'histoire & geo': {
-    it: 'Storia & Geografia',
-    ar: 'التاريخ والجغرافيا',
-    fr: 'Histoire & Géo',
-    en: 'History & Geography',
+    fr: 'Éducation islamique',
+    en: 'Islamic education',
   },
 };
+
+export function normalizeSubjectName(subject: string): string {
+  const key = (subject || '').trim().toLowerCase();
+  if (key === 'coran & tajwid' || key === 'coran et tajwid') return 'Coran et Tajwid';
+  if (key === 'langue arabe') return 'Langue arabe';
+  if (key === 'éducation islamique' || key === 'education islamique') return 'Éducation islamique';
+  return subject;
+}
 
 export function localizeSubject(subject: string, lang: Language): string {
   const key = (subject || '').trim().toLowerCase();

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Exam, Student, Grade } from '../types';
+import { Exam, Student, Grade, OFFICIAL_SUBJECTS } from '../types';
 import { Language, Translations } from '../i18n/translations';
 import { localizeExamTitle, localizeSubject } from '../i18n/localizeData';
 import { INITIAL_EXAMS, INITIAL_GRADES } from '../data/mockData';
@@ -26,7 +26,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
   // New Exam Form States
   const [newTitle, setNewTitle] = useState('');
-  const [newSubject, setNewSubject] = useState('Coran & Tajwid');
+  const [newSubject, setNewSubject] = useState<string>(OFFICIAL_SUBJECTS[0]);
   const [newClass, setNewClass] = useState('6ème A');
   const [newDate, setNewDate] = useState('2024-05-20');
 
@@ -34,7 +34,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   const [tempGrades, setTempGrades] = useState<Record<string, { score: number; remarks: string }>>({});
   const [isGrading, setIsGrading] = useState(false);
 
-  const subjects = ['Coran & Tajwid', 'Langue Arabe', 'Éducation Islamique', 'Français', 'Mathématiques', 'Histoire & Géo'];
+  const subjects = [...OFFICIAL_SUBJECTS];
   const classes = ['6ème A', '6ème B', '4ème Année - Groupe B', 'CM2'];
 
   const handleCreateExam = (e: React.FormEvent) => {
