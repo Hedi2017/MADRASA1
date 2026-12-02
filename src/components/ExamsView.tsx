@@ -1,58 +1,87 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Exam, Student, Grade, OFFICIAL_SUBJECTS } from '../types';
 import { Language, Translations } from '../i18n/translations';
-import { localizeExamTitle, localizeSubject } from '../i18n/localizeData';
-import { INITIAL_EXAMS, INITIAL_GRADES } from '../data/mockData';
+import { localizeDateLabel, localizeExamTitle, localizeGradeRemark, localizeSubject } from '../i18n/localizeData';
 
 interface ExamsViewProps {
   t: Translations;
   currentLang?: Language;
   students: Student[];
+  exams: Exam[];
+  grades: Grade[];
+  onCreateExam: (exam: Exam) => Promise<void> | void;
+  onDeleteExam?: (exam: Exam) => void;
+  onSaveExamGrades: (examId: string, nextAverage: number, savedGrades: Grade[]) => Promise<void> | void;
   onUpdateStudentAverage: (studentId: string, newAverage: number, subjectGrades: Record<string, number>) => void;
   onOpenExcelImport?: () => void;
 }
+
+const PRESET_EXAM_CLASSES = ['6ème A', '6ème B', '4ème Année', '4ème Année - Groupe B', 'CM2'];
 
 export const ExamsView: React.FC<ExamsViewProps> = ({
   t,
   currentLang = 'fr',
   students,
+  exams,
+  grades,
+  onCreateExam,
+  onDeleteExam,
+  onSaveExamGrades,
   onUpdateStudentAverage,
   onOpenExcelImport,
 }) => {
-  const [exams, setExams] = useState<Exam[]>(INITIAL_EXAMS);
-  const [grades, setGrades] = useState<Grade[]>(INITIAL_GRADES);
-  const [selectedExam, setSelectedExam] = useState<Exam | null>(INITIAL_EXAMS[0]);
+  const [selectedExamId, setSelectedExamId] = useState<string | null>(exams[0]?.id || null);
   const [isAddingExam, setIsAddingExam] = useState(false);
 
   // New Exam Form States
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState<string>(OFFICIAL_SUBJECTS[0]);
   const [newClass, setNewClass] = useState('6ème A');
-  const [newDate, setNewDate] = useState('2024-05-20');
+  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Active grading state (for the chosen exam)
   const [tempGrades, setTempGrades] = useState<Record<string, { score: number; remarks: string }>>({});
   const [isGrading, setIsGrading] = useState(false);
+  const [isSavingGrades, setIsSavingGrades] = useState(false);
+
+  useEffect(() => {
+    if (exams.length === 0) {
+      setSelectedExamId(null);
+    } else if (!selectedExamId || !exams.some((ex) => ex.id === selectedExamId)) {
+      setSelectedExamId(exams[0].id);
+    }
+  }, [exams, selectedExamId]);
+
+  const selectedExam = useMemo(
+    () => exams.find((ex) => ex.id === selectedExamId) || null,
+    [exams, selectedExamId]
+  );
 
   const subjects = [...OFFICIAL_SUBJECTS];
-  const classes = ['6ème A', '6ème B', '4ème Année - Groupe B', 'CM2'];
+  const classes = useMemo(() => {
+    const set = new Set<string>(PRESET_EXAM_CLASSES);
+    students.forEach((s) => {
+      if (s.classGroup) set.add(s.classGroup);
+    });
+    return Array.from(set);
+  }, [students]);
 
-  const handleCreateExam = (e: React.FormEvent) => {
+  const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
 
     const newExam: Exam = {
       id: `exam-${Date.now()}`,
-      title: newTitle,
+      title: newTitle.trim(),
       subject: newSubject,
       classGroup: newClass,
       date: newDate,
       totalPoints: 20,
-      averageGrade: 0
+      averageGrade: 0,
     };
 
-    setExams((prev) => [newExam, ...prev]);
-    setSelectedExam(newExam);
+    await onCreateExam(newExam);
+    setSelectedExamId(newExam.id);
     setIsAddingExam(false);
     setNewTitle('');
   };
@@ -86,53 +115,50 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     }));
   };
 
-  const handleSaveGrades = () => {
-    if (!selectedExam) return;
+  const handleSaveGrades = async () => {
+    if (!selectedExam || isSavingGrades) return;
+    setIsSavingGrades(true);
 
-    // Filter out existing grades for this exam and append the new ones
-    const newGradesList = grades.filter((g) => g.examId !== selectedExam.id);
-    const classStudents = students.filter((s) => s.classGroup === selectedExam.classGroup);
+    try {
+      const classStudents = students.filter((s) => s.classGroup === selectedExam.classGroup);
 
-    let totalScore = 0;
-    let count = 0;
+      let totalScore = 0;
+      let count = 0;
 
-    const addedGrades: Grade[] = classStudents.map((stud) => {
-      const gEntry = tempGrades[stud.id] || { score: 15, remarks: t.defaultRemarkFair };
-      totalScore += Number(gEntry.score);
-      count++;
+      const addedGrades: Grade[] = classStudents.map((stud) => {
+        const gEntry = tempGrades[stud.id] || { score: 15, remarks: t.defaultRemarkFair };
+        const numericScore = Math.min(20, Math.max(0, Number(gEntry.score) || 0));
+        totalScore += numericScore;
+        count++;
 
-      // Update student's dynamic grades dictionary
-      const updatedSubjectGrades = {
-        ...(stud.subjectGrades || {}),
-        [selectedExam.subject]: Number(gEntry.score)
-      };
+        const updatedSubjectGrades = {
+          ...(stud.subjectGrades || {}),
+          [selectedExam.subject]: numericScore,
+        };
 
-      // Calculate new overall average
-      const allScores = Object.values(updatedSubjectGrades) as number[];
-      const sumScores = allScores.reduce((sum: number, val: number) => sum + val, 0);
-      const newAverage = Number((sumScores / allScores.length).toFixed(2));
+        const allScores = Object.values(updatedSubjectGrades) as number[];
+        const sumScores = allScores.reduce((sum: number, val: number) => sum + val, 0);
+        const newAverage = Number((sumScores / Math.max(1, allScores.length)).toFixed(2));
 
-      // Propagate change to parent App state
-      onUpdateStudentAverage(stud.id, newAverage, updatedSubjectGrades);
+        onUpdateStudentAverage(stud.id, newAverage, updatedSubjectGrades);
 
-      return {
-        studentId: stud.id,
-        studentName: stud.fullName,
-        examId: selectedExam.id,
-        score: Number(gEntry.score),
-        remarks: gEntry.remarks
-      };
-    });
+        const existingGrade = grades.find((g) => g.examId === selectedExam.id && g.studentId === stud.id);
+        return {
+          id: existingGrade?.id || `${selectedExam.id}_${stud.id}`,
+          studentId: stud.id,
+          studentName: stud.fullName,
+          examId: selectedExam.id,
+          score: numericScore,
+          remarks: gEntry.remarks,
+        };
+      });
 
-    setGrades([...newGradesList, ...addedGrades]);
-
-    // Update Exam Class Average
-    const examAvg = count > 0 ? Number((totalScore / count).toFixed(1)) : 15;
-    setExams((prev) =>
-      prev.map((ex) => (ex.id === selectedExam.id ? { ...ex, averageGrade: examAvg } : ex))
-    );
-
-    setIsGrading(false);
+      const examAvg = count > 0 ? Number((totalScore / count).toFixed(1)) : 0;
+      await onSaveExamGrades(selectedExam.id, examAvg, addedGrades);
+      setIsGrading(false);
+    } finally {
+      setIsSavingGrades(false);
+    }
   };
 
   const selectedClassStudents = selectedExam
@@ -257,7 +283,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 <button
                   key={exam.id}
                   onClick={() => {
-                    setSelectedExam(exam);
+                    setSelectedExamId(exam.id);
                     setIsGrading(false);
                   }}
                   className={`w-full p-3.5 rounded-xl border text-left rtl:text-right transition-all flex flex-col gap-1.5 ${
@@ -270,7 +296,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     <span className="px-2 py-0.5 text-[9px] font-bold bg-[#00288e]/10 text-[#00288e] rounded-md uppercase">
                       {localizeSubject(exam.subject, currentLang)}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-medium">{exam.date}</span>
+                    <span className="text-[10px] text-slate-400 font-medium">{localizeDateLabel(exam.date, currentLang)}</span>
                   </div>
                   <h4 className="font-bold text-slate-900 text-xs line-clamp-1">
                     {localizeExamTitle(exam.title, currentLang)}
@@ -301,29 +327,46 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                   {localizeExamTitle(selectedExam.title, currentLang)}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {localizeSubject(selectedExam.subject, currentLang)} • {selectedExam.date}
+                  {localizeSubject(selectedExam.subject, currentLang)} • {localizeDateLabel(selectedExam.date, currentLang)}
                 </p>
               </div>
 
               {!isGrading ? (
-                <button
-                  onClick={handleStartGrading}
-                  className="px-4 py-2 bg-[#00288e] hover:bg-blue-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 active:scale-95 transition-all self-start sm:self-center"
-                >
-                  <span className="material-symbols-outlined text-sm">edit_note</span>
-                  {t.gradeExam}
-                </button>
+                <div className="flex items-center gap-2 self-start sm:self-center">
+                  {onDeleteExam && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteExam(selectedExam)}
+                      className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl transition-colors"
+                      title={t.deleteExamTooltip}
+                    >
+                      <span className="material-symbols-outlined text-base">delete_forever</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleStartGrading}
+                    className="px-4 py-2 bg-[#00288e] hover:bg-blue-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 active:scale-95 transition-all"
+                  >
+                    <span className="material-symbols-outlined text-sm">edit_note</span>
+                    {t.gradeExam}
+                  </button>
+                </div>
               ) : (
                 <div className="flex gap-2">
                   <button
+                    type="button"
                     onClick={() => setIsGrading(false)}
+                    disabled={isSavingGrades}
                     className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl"
                   >
                     {t.cancel}
                   </button>
                   <button
+                    type="button"
                     onClick={handleSaveGrades}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-2"
+                    disabled={isSavingGrades}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 disabled:opacity-60"
                   >
                     <span className="material-symbols-outlined text-sm">save</span>
                     {t.saveGradesBtn}
@@ -386,7 +429,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                               {t.gradeLabel}: <span className="text-[#00288e] text-sm font-black">{finalGrade.score}</span> / 20
                             </span>
                             <span className="text-[10px] text-slate-500 italic block">
-                              &ldquo;{finalGrade.remarks}&rdquo;
+                              &ldquo;{localizeGradeRemark(finalGrade.remarks, currentLang)}&rdquo;
                             </span>
                           </div>
                         ) : (

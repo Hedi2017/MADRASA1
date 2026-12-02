@@ -45,7 +45,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
   const mapAuthError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || '';
-    const message = (err as { message?: string })?.message || 'Authentication error';
+    const message = (err as { message?: string })?.message || t.authGenericError;
     if (code === 'auth/operation-not-allowed') {
       setShowProviderHint(true);
       return t.authEmailProviderHint;
@@ -233,7 +233,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </div>
 
         <div className="flex items-center bg-white/90 p-1 rounded-xl border border-slate-200 shadow-2xs">
-          {(['it', 'ar', 'fr', 'en'] as Language[]).map((lang) => (
+          {(['it', 'fr', 'en', 'ar'] as Language[]).map((lang) => (
             <button
               key={lang}
               onClick={() => onLanguageChange(lang)}

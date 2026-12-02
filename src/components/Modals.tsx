@@ -1,8 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Student, Teacher, FinancialReceipt, NotificationItem, SchoolProfile, OFFICIAL_SUBJECTS } from '../types';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { Student, Teacher, FinancialReceipt, PaymentTransaction, NotificationItem, SchoolProfile, OFFICIAL_SUBJECTS } from '../types';
 import { Language, Translations } from '../i18n/translations';
-import { localizeNotification, localizeSubject, normalizeSubjectName } from '../i18n/localizeData';
+import { localizeDateLabel, localizeNotification, localizeSubject, normalizeSubjectName } from '../i18n/localizeData';
 import { SchoolLogoAvatar } from '../utils/schoolLogoHelper';
+import { downloadElementAsPdf, printElementIsolated } from '../utils/pdfExporter';
 
 // Add Student Modal
 interface AddStudentModalProps {
@@ -159,11 +160,19 @@ interface AttendanceModalProps {
   isOpen: boolean;
   onClose: () => void;
   students: Student[];
+  onSaveAttendance?: (absentIds: string[], presentIds: string[], selectedClass: string) => Promise<void> | void;
 }
 
-export const AttendanceModal: React.FC<AttendanceModalProps> = ({ t, isOpen, onClose, students }) => {
+export const AttendanceModal: React.FC<AttendanceModalProps> = ({
+  t,
+  isOpen,
+  onClose,
+  students,
+  onSaveAttendance,
+}) => {
   const [selectedClass, setSelectedClass] = useState<string>('6ème A');
   const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({});
+  const [isSaving, setIsSaving] = useState<boolean>(false);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
 
   const availableClasses = useMemo(() => {
@@ -180,6 +189,13 @@ export const AttendanceModal: React.FC<AttendanceModalProps> = ({ t, isOpen, onC
     }
   }, [availableClasses, selectedClass]);
 
+  useEffect(() => {
+    if (isOpen) {
+      setCheckedIds({});
+      setSavedSuccess(false);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const filtered = students.filter(
@@ -190,12 +206,23 @@ export const AttendanceModal: React.FC<AttendanceModalProps> = ({ t, isOpen, onC
     setCheckedIds((prev) => ({ ...prev, [id]: prev[id] === undefined ? false : !prev[id] }));
   };
 
-  const handleSaveAttendance = () => {
-    setSavedSuccess(true);
-    setTimeout(() => {
-      setSavedSuccess(false);
-      onClose();
-    }, 1200);
+  const handleSaveAttendance = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const presentIds = filtered.filter((s) => checkedIds[s.id] !== false).map((s) => s.id);
+      const absentIds = filtered.filter((s) => checkedIds[s.id] === false).map((s) => s.id);
+      if (onSaveAttendance) {
+        await onSaveAttendance(absentIds, presentIds, selectedClass);
+      }
+      setSavedSuccess(true);
+      setTimeout(() => {
+        setSavedSuccess(false);
+        onClose();
+      }, 900);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const presentCount = filtered.filter((s) => checkedIds[s.id] !== false).length;
@@ -272,8 +299,10 @@ export const AttendanceModal: React.FC<AttendanceModalProps> = ({ t, isOpen, onC
           </div>
         ) : (
           <button
+            type="button"
             onClick={handleSaveAttendance}
-            className="w-full py-2.5 bg-[#00288e] text-white font-bold text-xs rounded-xl hover:bg-[#1e40af] transition-colors"
+            disabled={isSaving || filtered.length === 0}
+            className="w-full py-2.5 bg-[#00288e] text-white font-bold text-xs rounded-xl hover:bg-[#1e40af] transition-colors disabled:opacity-50"
           >
             {t.validateAttendance}
           </button>
@@ -289,23 +318,41 @@ interface AddPaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   students: Student[];
-  onPaymentAdded: (receipt: FinancialReceipt) => void;
+  initialStudentId?: string;
+  onPaymentAdded: (
+    receipt: FinancialReceipt,
+    meta?: { description: string; paymentMethod: string }
+  ) => void;
 }
+
+const CURRENCY_OPTIONS = ['€', 'MAD', '$', 'CHF', '£'];
 
 export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
   t,
   isOpen,
   onClose,
   students,
+  initialStudentId,
   onPaymentAdded,
 }) => {
-  const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
+  const [selectedStudentId, setSelectedStudentId] = useState(initialStudentId || students[0]?.id || '');
   const [amount, setAmount] = useState('150');
-  const [method, setMethod] = useState(t.cash);
+  const [currency, setCurrency] = useState('€');
+  const [status, setStatus] = useState<FinancialReceipt['status']>('CONFIRMED');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [description, setDescription] = useState(t.tuitionFees);
+  const [method, setMethod] = useState('Espèces');
 
   useEffect(() => {
-    setMethod(t.cash);
-  }, [t.cash]);
+    if (isOpen) {
+      setDate(new Date().toISOString().slice(0, 10));
+      setDescription(t.tuitionFees);
+      setStatus('CONFIRMED');
+      if (initialStudentId && students.some((s) => s.id === initialStudentId)) {
+        setSelectedStudentId(initialStudentId);
+      }
+    }
+  }, [isOpen, initialStudentId, students, t.tuitionFees]);
 
   useEffect(() => {
     if (students.length > 0 && !students.some((s) => s.id === selectedStudentId)) {
@@ -327,24 +374,29 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
       .toUpperCase()
       .slice(0, 4);
 
+    const parsedAmount = Number.isFinite(parseFloat(amount)) ? Math.max(0, parseFloat(amount)) : 0;
+
     const newReceipt: FinancialReceipt = {
       id: `rec-${Date.now()}`,
       studentName: student.fullName,
-      studentInitials: initials,
+      studentInitials: initials || 'ST',
       matricule: student.matricule,
-      amount: parseFloat(amount) || 150,
-      currency: '€',
-      date: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      status: 'CONFIRMED',
+      amount: parsedAmount,
+      currency: currency || '€',
+      date: date.trim() || new Date().toISOString().slice(0, 10),
+      status,
     };
 
-    onPaymentAdded(newReceipt);
+    onPaymentAdded(newReceipt, {
+      description: description.trim() || t.tuitionFees,
+      paymentMethod: method,
+    });
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 my-8">
         <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[#00288e] text-2xl">
@@ -352,7 +404,7 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
             </span>
             <h3 className="text-lg font-bold text-slate-900">{t.modalPaymentTitle}</h3>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
             <span className="material-symbols-outlined">close</span>
           </button>
         </div>
@@ -374,14 +426,66 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
           </div>
 
           <div>
-            <label className="text-xs font-bold text-slate-700 block mb-1">{t.amountInEuro}</label>
+            <label className="text-xs font-bold text-slate-700 block mb-1">{t.descriptionLabel}</label>
             <input
-              type="number"
+              type="text"
               required
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
             />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.tableAmount}</label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.currencyLabel}</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              >
+                {CURRENCY_OPTIONS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.dateLabel}</label>
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.paymentStatusLabel}</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as FinancialReceipt['status'])}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              >
+                <option value="CONFIRMED">{t.confirmed}</option>
+                <option value="PARTIAL">{t.partial}</option>
+                <option value="PENDING">{t.pending}</option>
+              </select>
+            </div>
           </div>
 
           <div>
@@ -391,10 +495,10 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
               onChange={(e) => setMethod(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
             >
-              <option value={t.cash}>{t.cash}</option>
-              <option value={t.bankTransfer}>{t.bankTransfer}</option>
+              <option value="Espèces">{t.cash}</option>
+              <option value="Virement">{t.bankTransfer}</option>
               <option value={t.mobileMoney}>{t.mobileMoney}</option>
-              <option value={t.check}>{t.check}</option>
+              <option value="Chèque">{t.check}</option>
             </select>
           </div>
 
@@ -431,127 +535,182 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
   receipt,
   student,
 }) => {
+  const receiptAreaRef = useRef<HTMLDivElement>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
   if (!isOpen) return null;
 
-  const studentName = receipt?.studentName || student?.fullName || 'Student';
+  const studentName = receipt?.studentName || student?.fullName || t.colStudentSingle;
   const matricule = receipt?.matricule || student?.matricule || 'STD-001';
-  const amount = receipt?.amount || 150;
+  const amount = receipt?.amount ?? 150;
   const currency = receipt?.currency || '€';
-  const receiptNum = receipt?.id || `REC-${Math.floor(100000 + Math.random() * 900000)}`;
+  const receiptNum = receipt?.id || `REC-${student?.matricule || '001'}`;
   const locale =
     currentLang === 'ar' ? 'ar-EG' : currentLang === 'fr' ? 'fr-FR' : currentLang === 'en' ? 'en-GB' : 'it-IT';
 
+  const handleDownloadPdf = async () => {
+    if (!receiptAreaRef.current || isDownloadingPdf) return;
+    setPdfError(null);
+    setIsDownloadingPdf(true);
+    try {
+      const safeRef = receiptNum.replace(/[^a-zA-Z0-9_\-]+/g, '_');
+      await downloadElementAsPdf(receiptAreaRef.current, `Receipt_${safeRef}.pdf`);
+    } catch {
+      setPdfError(t.pdfErrorMsg);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
   const handlePrint = () => {
-    window.print();
+    if (!receiptAreaRef.current) return;
+    setPdfError(null);
+    printElementIsolated(receiptAreaRef.current);
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-xl w-full p-8 shadow-2xl border border-slate-200 relative animate-in zoom-in-95 my-8">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 rtl:right-auto rtl:left-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
-        >
-          <span className="material-symbols-outlined">close</span>
-        </button>
+      <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 my-auto">
+        {/* Clean Modal Top Bar (prevents Close button overlapping Official Receipt badge) */}
+        <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-3">
+          <span className="text-xs font-bold text-slate-700 flex items-center gap-2 truncate">
+            <span className="material-symbols-outlined text-[#00288e] text-lg">receipt_long</span>
+            <span className="truncate">{t.officialReceipt} • {receiptNum}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-200/70 transition-colors shrink-0"
+            aria-label={t.close}
+          >
+            <span className="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
 
-        {/* Official School Header (SaaS Multi-Tenant Branding) */}
-        <div className="border-b-2 border-[#00288e] pb-6 mb-6 flex justify-between items-start gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <SchoolLogoAvatar
-              logoUrl={schoolProfile.schoolLogoUrl}
-              schoolName={schoolProfile.schoolName}
-              size="md"
-            />
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-extrabold text-[#00288e] tracking-tight uppercase truncate">
-                {schoolProfile.schoolName}
-              </h1>
-              <p className="text-xs text-slate-600 font-medium">
-                {schoolProfile.schoolSubtitle || t.appSubtitle}
-              </p>
-              <p className="text-[10px] text-slate-400">
-                {[schoolProfile.schoolAddress, schoolProfile.schoolPhone].filter(Boolean).join(' • ') ||
-                  schoolProfile.schoolEmail ||
-                  'Administration'}
-              </p>
+        {/* Printable Receipt Paper */}
+        <div className="p-6 sm:p-8 overflow-y-auto flex-1 bg-white">
+          <div ref={receiptAreaRef} className="bg-white p-2">
+            {/* Official School Header (SaaS Multi-Tenant Branding) */}
+            <div className="border-b-2 border-[#00288e] pb-6 mb-6 flex justify-between items-start gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <SchoolLogoAvatar
+                  logoUrl={schoolProfile.schoolLogoUrl}
+                  schoolName={schoolProfile.schoolName}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <h1 className="text-lg sm:text-xl font-extrabold text-[#00288e] tracking-tight uppercase truncate">
+                    {schoolProfile.schoolName}
+                  </h1>
+                  <p className="text-xs text-slate-600 font-medium">
+                    {schoolProfile.schoolSubtitle || t.appSubtitle}
+                  </p>
+                  <p className="text-[10px] text-slate-400">
+                    {[schoolProfile.schoolAddress, schoolProfile.schoolPhone].filter(Boolean).join(' • ') ||
+                      schoolProfile.schoolEmail ||
+                      t.adminDepartment}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right rtl:text-left shrink-0">
+                <span className="inline-block px-3 py-1 bg-blue-100 text-[#00288e] text-xs font-bold rounded-full">
+                  {t.officialReceipt}
+                </span>
+                <p className="text-xs text-slate-400 font-mono mt-1">{t.receiptNo} {receiptNum}</p>
+              </div>
             </div>
-          </div>
-          <div className="text-right rtl:text-left shrink-0">
-            <span className="px-3 py-1 bg-blue-100 text-[#00288e] text-xs font-bold rounded-full">
-              {t.officialReceipt}
-            </span>
-            <p className="text-xs text-slate-400 font-mono mt-1">{t.receiptNo} {receiptNum}</p>
+
+            {/* Receipt details */}
+            <div className="space-y-4">
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">{t.receiptFor}</span>
+                  <span className="font-bold text-slate-900">{studentName}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">{t.matricule}:</span>
+                  <span className="font-mono font-bold text-slate-700">{matricule}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">{t.issueDate}</span>
+                  <span className="font-medium text-slate-700">
+                    {receipt?.date
+                      ? localizeDateLabel(receipt.date, currentLang)
+                      : new Date().toLocaleDateString(locale, { day: '2-digit', month: 'long', year: 'numeric' })}
+                  </span>
+                </div>
+              </div>
+
+              <table className="w-full text-xs text-left rtl:text-right border border-slate-200 rounded-lg overflow-hidden">
+                <thead className="bg-[#00288e] text-white">
+                  <tr>
+                    <th className="p-3">{t.designation}</th>
+                    <th className="p-3 text-right rtl:text-left">{t.tableAmount}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  <tr>
+                    <td className="p-3 text-slate-800 font-medium">
+                      {t.tuitionFees}
+                    </td>
+                    <td className="p-3 text-right rtl:text-left font-bold text-slate-900">
+                      {amount.toLocaleString()} {currency}
+                    </td>
+                  </tr>
+                  <tr className="bg-slate-50/80 font-bold">
+                    <td className="p-3 text-slate-900">{t.totalPaid}</td>
+                    <td className="p-3 text-right rtl:text-left text-[#00288e] text-sm">
+                      {amount.toLocaleString()} {currency}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div className="flex justify-between items-center text-[11px] text-slate-500 pt-2">
+                <span>
+                  {t.signature}
+                  {schoolProfile.principalName ? ` • ${schoolProfile.principalName}` : ''}
+                </span>
+                <span className="italic">{t.autoGeneratedDoc}</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Receipt details */}
-        <div className="space-y-4 mb-8">
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-500">{t.receiptFor}</span>
-              <span className="font-bold text-slate-900">{studentName}</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-500">{t.matricule}:</span>
-              <span className="font-mono font-bold text-slate-700">{matricule}</span>
-            </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-500">{t.issueDate}</span>
-              <span className="font-medium text-slate-700">
-                {receipt?.date || new Date().toLocaleDateString(locale, { day: '2-digit', month: 'long', year: 'numeric' })}
-              </span>
-            </div>
+        {pdfError && (
+          <div className="mx-6 mb-2 p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold">
+            {pdfError}
           </div>
-
-          <table className="w-full text-xs text-left rtl:text-right border border-slate-200 rounded-lg overflow-hidden">
-            <thead className="bg-[#00288e] text-white">
-              <tr>
-                <th className="p-3">{t.designation}</th>
-                <th className="p-3 text-right rtl:text-left">{t.tableAmount}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              <tr>
-                <td className="p-3 text-slate-800 font-medium">
-                  {t.tuitionFees}
-                </td>
-                <td className="p-3 text-right rtl:text-left font-bold text-slate-900">
-                  {amount.toLocaleString()} {currency}
-                </td>
-              </tr>
-              <tr className="bg-slate-50/80 font-bold">
-                <td className="p-3 text-slate-900">{t.totalPaid}</td>
-                <td className="p-3 text-right rtl:text-left text-[#00288e] text-sm">
-                  {amount.toLocaleString()} {currency}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          <div className="flex justify-between items-center text-[11px] text-slate-500 pt-2">
-            <span>
-              {t.signature}
-              {schoolProfile.principalName ? ` • ${schoolProfile.principalName}` : ''}
-            </span>
-            <span className="italic">{t.autoGeneratedDoc}</span>
-          </div>
-        </div>
+        )}
 
         {/* Action buttons */}
-        <div className="flex gap-3 pt-4 border-t border-slate-100">
+        <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex flex-wrap gap-2.5">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200"
+            className="px-4 py-2.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors"
           >
             {t.close}
           </button>
           <button
+            type="button"
             onClick={handlePrint}
-            className="flex-1 py-2.5 text-xs font-bold text-white bg-[#00288e] rounded-xl hover:bg-[#1e40af] flex items-center justify-center gap-2 shadow-xs"
+            className="flex-1 py-2.5 px-4 text-xs font-bold text-[#00288e] bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 flex items-center justify-center gap-1.5 transition-colors"
           >
             <span className="material-symbols-outlined text-base">print</span>
-            {t.printOrDownloadPdf}
+            <span>{t.printBtn}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
+            className="flex-1 py-2.5 px-4 text-xs font-bold text-white bg-[#00288e] rounded-xl hover:bg-[#1e40af] flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
+          >
+            <span className="material-symbols-outlined text-base">
+              {isDownloadingPdf ? 'hourglass_top' : 'picture_as_pdf'}
+            </span>
+            <span>{isDownloadingPdf ? t.generatingPdf : t.downloadPdfBtn}</span>
           </button>
         </div>
       </div>
@@ -627,30 +786,53 @@ export const NotificationsModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   notifications: NotificationItem[];
-}> = ({ t, currentLang = 'fr', isOpen, onClose, notifications }) => {
+  onMarkAllRead?: () => Promise<void> | void;
+}> = ({ t, currentLang = 'fr', isOpen, onClose, notifications, onMarkAllRead }) => {
   if (!isOpen) return null;
+
+  const hasUnread = notifications.some((n) => !n.read);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
-        <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
+        <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-100 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="material-symbols-outlined text-[#00288e] text-2xl">notifications</span>
-            <h3 className="text-lg font-bold text-slate-900">{t.allNotificationsTitle}</h3>
+            <h3 className="text-lg font-bold text-slate-900 truncate">{t.allNotificationsTitle}</h3>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
-            <span className="material-symbols-outlined">close</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {hasUnread && onMarkAllRead && (
+              <button
+                type="button"
+                onClick={onMarkAllRead}
+                className="px-2.5 py-1 text-[11px] font-bold text-[#00288e] bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+              >
+                {t.markAllRead}
+              </button>
+            )}
+            <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1">
+              <span className="material-symbols-outlined">close</span>
+            </button>
+          </div>
         </div>
 
         <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
           {notifications.map((rawNotif) => {
             const notif = localizeNotification(rawNotif, currentLang);
+            const isUnread = !rawNotif.read;
             return (
-              <div key={notif.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex justify-between items-center mb-1">
-                  <span className="text-xs font-bold text-slate-900">{notif.title}</span>
-                  <span className="text-[10px] text-slate-400 font-medium">{notif.timeAgo}</span>
+              <div
+                key={notif.id}
+                className={`p-3 rounded-xl border ${
+                  isUnread ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex justify-between items-center mb-1 gap-2">
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    {isUnread && <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />}
+                    {notif.title}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">{notif.timeAgo}</span>
                 </div>
                 <p className="text-xs text-slate-600">{notif.message}</p>
               </div>
@@ -659,6 +841,7 @@ export const NotificationsModal: React.FC<{
         </div>
 
         <button
+          type="button"
           onClick={onClose}
           className="w-full py-2.5 bg-[#00288e] text-white font-bold text-xs rounded-xl hover:bg-[#1e40af] transition-colors mt-4"
         >
@@ -1212,13 +1395,655 @@ export const EditTeacherModal: React.FC<EditTeacherModalProps> = ({
   );
 };
 
+// Edit Payment Receipt Modal
+interface EditPaymentModalProps {
+  t: Translations;
+  isOpen: boolean;
+  onClose: () => void;
+  receipt: FinancialReceipt | null;
+  students: Student[];
+  onSubmit: (updatedReceipt: FinancialReceipt) => Promise<void> | void;
+  onRequestDelete?: (receipt: FinancialReceipt) => void;
+}
+
+export const EditPaymentModal: React.FC<EditPaymentModalProps> = ({
+  t,
+  isOpen,
+  onClose,
+  receipt,
+  students,
+  onSubmit,
+  onRequestDelete,
+}) => {
+  const [studentName, setStudentName] = useState('');
+  const [matricule, setMatricule] = useState('');
+  const [amount, setAmount] = useState('0');
+  const [currency, setCurrency] = useState('€');
+  const [date, setDate] = useState('');
+  const [status, setStatus] = useState<FinancialReceipt['status']>('CONFIRMED');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (receipt && isOpen) {
+      setStudentName(receipt.studentName || '');
+      setMatricule(receipt.matricule || '');
+      setAmount(String(receipt.amount ?? 0));
+      setCurrency(receipt.currency || '€');
+      setDate(receipt.date || '');
+      setStatus(receipt.status || 'CONFIRMED');
+    }
+  }, [receipt, isOpen]);
+
+  if (!isOpen || !receipt) return null;
+
+  const handleSelectStudent = (studentId: string) => {
+    const found = students.find((s) => s.id === studentId);
+    if (found) {
+      setStudentName(found.fullName);
+      setMatricule(found.matricule);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studentName.trim() || isSaving) return;
+    setIsSaving(true);
+    try {
+      const initials = studentName
+        .trim()
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 4) || 'ST';
+      const parsedAmount = Number.isFinite(parseFloat(amount)) ? Math.max(0, parseFloat(amount)) : 0;
+
+      await onSubmit({
+        ...receipt,
+        studentName: studentName.trim(),
+        studentInitials: initials,
+        matricule: matricule.trim() || receipt.matricule,
+        amount: parsedAmount,
+        currency: currency || '€',
+        date: date.trim() || receipt.date,
+        status,
+      });
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 my-8">
+        <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-full bg-blue-100 text-[#00288e] flex items-center justify-center font-bold">
+              <span className="material-symbols-outlined text-xl">edit</span>
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">{t.editPaymentTitle}</h3>
+              <p className="text-xs text-slate-500">{t.editPaymentSub}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {students.length > 0 && (
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.studentConcerned}</label>
+              <select
+                value={students.find((s) => s.matricule === matricule || s.fullName === studentName)?.id || ''}
+                onChange={(e) => handleSelectStudent(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                <option value="">{studentName} ({matricule})</option>
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.fullName} ({s.matricule})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.colStudentSingle}</label>
+              <input
+                type="text"
+                required
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.matricule}</label>
+              <input
+                type="text"
+                required
+                value={matricule}
+                onChange={(e) => setMatricule(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.tableAmount}</label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.currencyLabel}</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                {CURRENCY_OPTIONS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.dateLabel}</label>
+              <input
+                type="text"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.paymentStatusLabel}</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as FinancialReceipt['status'])}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                <option value="CONFIRMED">{t.confirmed}</option>
+                <option value="PARTIAL">{t.partial}</option>
+                <option value="PENDING">{t.pending}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5 pt-4 border-t border-slate-100">
+            {onRequestDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRequestDelete(receipt);
+                }}
+                className="px-3.5 py-2.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors flex items-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-base">delete_forever</span>
+                <span>{t.deletePermanent}</span>
+              </button>
+            )}
+            <div className="flex-1 flex gap-2.5 justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="px-5 py-2.5 text-xs font-bold text-white bg-[#00288e] rounded-xl hover:bg-[#1e40af] transition-colors shadow-xs disabled:opacity-50"
+              >
+                {t.saveChanges}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// Edit Student Transaction Modal
+interface EditStudentTransactionModalProps {
+  t: Translations;
+  isOpen: boolean;
+  onClose: () => void;
+  transaction: PaymentTransaction | null;
+  onSubmit: (updatedTx: PaymentTransaction) => Promise<void> | void;
+  onRequestDelete?: (tx: PaymentTransaction) => void;
+}
+
+export const EditStudentTransactionModal: React.FC<EditStudentTransactionModalProps> = ({
+  t,
+  isOpen,
+  onClose,
+  transaction,
+  onSubmit,
+  onRequestDelete,
+}) => {
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('0');
+  const [currency, setCurrency] = useState('€');
+  const [date, setDate] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Espèces');
+  const [status, setStatus] = useState<PaymentTransaction['status']>('PAID');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (transaction && isOpen) {
+      setDescription(transaction.description || '');
+      setAmount(String(transaction.amount ?? 0));
+      setCurrency(transaction.currency || '€');
+      setDate(transaction.date || '');
+      setPaymentMethod(transaction.paymentMethod || 'Espèces');
+      setStatus(transaction.status || 'PAID');
+    }
+  }, [transaction, isOpen]);
+
+  if (!isOpen || !transaction) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!description.trim() || isSaving) return;
+    setIsSaving(true);
+    try {
+      const parsedAmount = Number.isFinite(parseFloat(amount)) ? Math.max(0, parseFloat(amount)) : 0;
+      await onSubmit({
+        ...transaction,
+        description: description.trim(),
+        amount: parsedAmount,
+        currency: currency || '€',
+        date: date.trim() || transaction.date,
+        paymentMethod,
+        status,
+      });
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 my-8">
+        <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-full bg-blue-100 text-[#00288e] flex items-center justify-center font-bold">
+              <span className="material-symbols-outlined text-xl">edit</span>
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">{t.editPaymentTitle}</h3>
+              <p className="text-xs text-slate-500">{t.editPaymentSub}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="text-xs font-bold text-slate-700 block mb-1">{t.descriptionLabel}</label>
+            <input
+              type="text"
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.tableAmount}</label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.currencyLabel}</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                {CURRENCY_OPTIONS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.dateLabel}</label>
+              <input
+                type="text"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.paymentMethod}</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                <option value="Espèces">{t.cash}</option>
+                <option value="Virement">{t.bankTransfer}</option>
+                <option value={t.mobileMoney}>{t.mobileMoney}</option>
+                <option value="Chèque">{t.check}</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.paymentStatusLabel}</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as PaymentTransaction['status'])}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                <option value="PAID">{t.paid}</option>
+                <option value="PARTIAL">{t.partial}</option>
+                <option value="UNPAID">{t.pending}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5 pt-4 border-t border-slate-100">
+            {onRequestDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRequestDelete(transaction);
+                }}
+                className="px-3.5 py-2.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors flex items-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-base">delete_forever</span>
+                <span>{t.deletePermanent}</span>
+              </button>
+            )}
+            <div className="flex-1 flex gap-2.5 justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="px-5 py-2.5 text-xs font-bold text-white bg-[#00288e] rounded-xl hover:bg-[#1e40af] transition-colors shadow-xs disabled:opacity-50"
+              >
+                {t.saveChanges}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// Edit Expense Modal
+interface EditExpenseModalProps {
+  t: Translations;
+  isOpen: boolean;
+  onClose: () => void;
+  expense: PaymentTransaction | null;
+  onSubmit: (updatedExpense: PaymentTransaction) => Promise<void> | void;
+  onRequestDelete?: (expense: PaymentTransaction) => void;
+}
+
+export const EditExpenseModal: React.FC<EditExpenseModalProps> = ({
+  t,
+  isOpen,
+  onClose,
+  expense,
+  onSubmit,
+  onRequestDelete,
+}) => {
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('0');
+  const [currency, setCurrency] = useState('€');
+  const [category, setCategory] = useState('Salaires');
+  const [paymentMethod, setPaymentMethod] = useState('Virement');
+  const [date, setDate] = useState('');
+  const [status, setStatus] = useState<PaymentTransaction['status']>('PAID');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (expense && isOpen) {
+      setDescription(expense.description || '');
+      setAmount(String(expense.amount ?? 0));
+      setCurrency(expense.currency || '€');
+      setCategory(expense.category || 'Salaires');
+      setPaymentMethod(expense.paymentMethod || 'Virement');
+      setDate(expense.date || '');
+      setStatus(expense.status || 'PAID');
+    }
+  }, [expense, isOpen]);
+
+  if (!isOpen || !expense) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!description.trim() || isSaving) return;
+    setIsSaving(true);
+    try {
+      const parsedAmount = Number.isFinite(parseFloat(amount)) ? Math.max(0, parseFloat(amount)) : 0;
+      await onSubmit({
+        ...expense,
+        description: description.trim(),
+        amount: parsedAmount,
+        currency: currency || '€',
+        category,
+        paymentMethod,
+        date: date.trim() || expense.date,
+        status,
+      });
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 my-8">
+        <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-full bg-red-100 text-red-700 flex items-center justify-center font-bold">
+              <span className="material-symbols-outlined text-xl">edit</span>
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">{t.editExpenseTitle}</h3>
+              <p className="text-xs text-slate-500">{t.editExpenseSub}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="text-xs font-bold text-slate-700 block mb-1">{t.descriptionLabel}</label>
+            <input
+              type="text"
+              required
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.tableAmount}</label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.currencyLabel}</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                {CURRENCY_OPTIONS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.expenseCategory}</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                <option value="Salaires">{t.catSalaries}</option>
+                <option value="Fournitures">{t.catSupplies}</option>
+                <option value="Services">{t.catUtilities}</option>
+                <option value="Maintenance">{t.catMaintenance}</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.paymentMethod}</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                <option value="Virement">{t.bankTransfer}</option>
+                <option value="Espèces">{t.cash}</option>
+                <option value="Check">{t.check}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.dateLabel}</label>
+              <input
+                type="text"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">{t.paymentStatusLabel}</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as PaymentTransaction['status'])}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e]"
+              >
+                <option value="PAID">{t.paid}</option>
+                <option value="PARTIAL">{t.partial}</option>
+                <option value="UNPAID">{t.pending}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5 pt-4 border-t border-slate-100">
+            {onRequestDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRequestDelete(expense);
+                }}
+                className="px-3.5 py-2.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors flex items-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-base">delete_forever</span>
+                <span>{t.deletePermanent}</span>
+              </button>
+            )}
+            <div className="flex-1 flex gap-2.5 justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="px-5 py-2.5 text-xs font-bold text-white bg-[#00288e] rounded-xl hover:bg-[#1e40af] transition-colors shadow-xs disabled:opacity-50"
+              >
+                {t.saveChanges}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
 // Confirm Permanent Delete Modal
 interface ConfirmDeleteModalProps {
   t: Translations;
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => Promise<void> | void;
-  itemType: 'student' | 'teacher';
+  itemType: 'student' | 'teacher' | 'payment' | 'expense' | 'exam';
   itemName: string;
 }
 
@@ -1245,6 +2070,17 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
     }
   };
 
+  const confirmMessage =
+    itemType === 'student'
+      ? t.confirmDeleteStudentMsg
+      : itemType === 'teacher'
+      ? t.confirmDeleteTeacherMsg
+      : itemType === 'payment'
+      ? t.confirmDeletePaymentMsg
+      : itemType === 'exam'
+      ? t.confirmDeleteExamMsg
+      : t.confirmDeleteExpenseMsg;
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
@@ -1254,9 +2090,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
           </div>
           <div className="min-w-0">
             <h3 className="text-lg font-bold text-slate-900">{t.confirmDeleteTitle}</h3>
-            <p className="text-xs text-slate-600 mt-1">
-              {itemType === 'student' ? t.confirmDeleteStudentMsg : t.confirmDeleteTeacherMsg}
-            </p>
+            <p className="text-xs text-slate-600 mt-1">{confirmMessage}</p>
           </div>
         </div>
 

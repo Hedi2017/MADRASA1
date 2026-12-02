@@ -432,6 +432,114 @@ export async function saveReceiptToFirestore(
   }
 }
 
+export async function updateReceiptInFirestore(
+  receipt: FinancialReceipt,
+  schoolId: string
+) {
+  const safeId = sanitizeId(receipt.id, 'rec');
+  const path = `schools/${schoolId}/receipts/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'schools', schoolId, 'receipts', safeId), {
+      studentName: clampStr(receipt.studentName, 160, 'Student'),
+      studentInitials: clampStr(receipt.studentInitials, 8, 'ST'),
+      matricule: clampStr(receipt.matricule, 64, 'STD-001'),
+      amount: Math.max(0, Number(receipt.amount) || 0),
+      currency: clampStr(receipt.currency, 8, '€'),
+      date: clampStr(receipt.date, 60, ''),
+      status: ['CONFIRMED', 'PARTIAL', 'PENDING'].includes(receipt.status)
+        ? receipt.status
+        : 'CONFIRMED',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteReceiptFromFirestore(receiptId: string, schoolId: string) {
+  const safeId = sanitizeId(receiptId, 'rec');
+  const path = `schools/${schoolId}/receipts/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'schools', schoolId, 'receipts', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function buildExpensePayload(
+  expense: PaymentTransaction,
+  schoolId: string,
+  ownerId: string,
+  isCreate: boolean
+) {
+  const safeId = sanitizeId(expense.id, 'led');
+  const payload: Record<string, unknown> = {
+    id: safeId,
+    schoolId,
+    ownerId,
+    date: clampStr(expense.date, 60, ''),
+    description: clampStr(expense.description, 200, 'Expense'),
+    amount: Math.max(0, Number(expense.amount) || 0),
+    currency: clampStr(expense.currency, 8, '€'),
+    paymentMethod: clampStr(expense.paymentMethod, 60, 'Virement'),
+    status: ['PAID', 'PARTIAL', 'UNPAID'].includes(expense.status) ? expense.status : 'PAID',
+    type: expense.type === 'REVENUE' ? 'REVENUE' : 'EXPENSE',
+    category: clampStr(expense.category || 'General', 80, 'General'),
+    updatedAt: serverTimestamp(),
+  };
+  if (isCreate) {
+    payload.createdAt = serverTimestamp();
+  }
+  return { safeId, payload };
+}
+
+export async function saveExpenseToFirestore(
+  expense: PaymentTransaction,
+  schoolId: string,
+  ownerId: string
+) {
+  const { safeId, payload } = buildExpensePayload(expense, schoolId, ownerId, true);
+  const path = `schools/${schoolId}/expenses/${safeId}`;
+  try {
+    await setDoc(doc(db, 'schools', schoolId, 'expenses', safeId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateExpenseInFirestore(
+  expense: PaymentTransaction,
+  schoolId: string
+) {
+  const safeId = sanitizeId(expense.id, 'led');
+  const path = `schools/${schoolId}/expenses/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'schools', schoolId, 'expenses', safeId), {
+      date: clampStr(expense.date, 60, ''),
+      description: clampStr(expense.description, 200, 'Expense'),
+      amount: Math.max(0, Number(expense.amount) || 0),
+      currency: clampStr(expense.currency, 8, '€'),
+      paymentMethod: clampStr(expense.paymentMethod, 60, 'Virement'),
+      status: ['PAID', 'PARTIAL', 'UNPAID'].includes(expense.status) ? expense.status : 'PAID',
+      type: expense.type === 'REVENUE' ? 'REVENUE' : 'EXPENSE',
+      category: clampStr(expense.category || 'General', 80, 'General'),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteExpenseFromFirestore(expenseId: string, schoolId: string) {
+  const safeId = sanitizeId(expenseId, 'led');
+  const path = `schools/${schoolId}/expenses/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'schools', schoolId, 'expenses', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function saveTeacherToFirestore(teacher: Teacher, schoolId: string, ownerId: string) {
   const { safeId, payload } = buildTeacherPayload(teacher, schoolId, ownerId, true);
   const path = `schools/${schoolId}/teachers/${safeId}`;
@@ -563,3 +671,137 @@ export async function saveReceiptsBatchToFirestore(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export async function updateStudentAttendanceInFirestore(
+  studentId: string,
+  attendanceRate: number,
+  absencesCount: number,
+  schoolId: string
+) {
+  const safeId = sanitizeId(studentId, 'std');
+  const path = `schools/${schoolId}/students/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'schools', schoolId, 'students', safeId), {
+      attendanceRate: Math.min(100, Math.max(0, attendanceRate)),
+      absencesCount: Math.max(0, Math.floor(absencesCount)),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function markNotificationReadInFirestore(
+  notificationId: string,
+  schoolId: string
+) {
+  const safeId = sanitizeId(notificationId, 'notif');
+  const path = `schools/${schoolId}/notifications/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'schools', schoolId, 'notifications', safeId), {
+      read: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveExamToFirestore(
+  exam: Exam,
+  schoolId: string,
+  ownerId: string
+) {
+  const safeId = sanitizeId(exam.id, 'exam');
+  const path = `schools/${schoolId}/exams/${safeId}`;
+  try {
+    await setDoc(doc(db, 'schools', schoolId, 'exams', safeId), {
+      id: safeId,
+      schoolId,
+      ownerId,
+      title: clampStr(exam.title, 160, 'Exam'),
+      subject: clampStr(exam.subject, 100, 'Coran et Tajwid'),
+      classGroup: clampStr(exam.classGroup, 80, '6ème A'),
+      date: clampStr(exam.date, 60, ''),
+      totalPoints: Math.min(100, Math.max(1, Number(exam.totalPoints) || 20)),
+      averageGrade: Math.min(100, Math.max(0, Number(exam.averageGrade) || 0)),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateExamAverageInFirestore(
+  examId: string,
+  averageGrade: number,
+  schoolId: string
+) {
+  const safeId = sanitizeId(examId, 'exam');
+  const path = `schools/${schoolId}/exams/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'schools', schoolId, 'exams', safeId), {
+      averageGrade: Math.min(100, Math.max(0, Number(averageGrade) || 0)),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteExamFromFirestore(examId: string, schoolId: string) {
+  const safeId = sanitizeId(examId, 'exam');
+  const path = `schools/${schoolId}/exams/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'schools', schoolId, 'exams', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function upsertGradeInFirestore(
+  grade: Grade,
+  schoolId: string,
+  ownerId: string
+) {
+  const safeId = sanitizeId(grade.id || `${grade.examId}_${grade.studentId}`, 'grade');
+  const path = `schools/${schoolId}/grades/${safeId}`;
+  const ref = doc(db, 'schools', schoolId, 'grades', safeId);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        score: Math.min(100, Math.max(0, Number(grade.score) || 0)),
+        remarks: clampStr(grade.remarks, 300, ''),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: safeId,
+        schoolId,
+        ownerId,
+        studentId: clampStr(grade.studentId, 128),
+        studentName: clampStr(grade.studentName, 160, 'Student'),
+        examId: clampStr(grade.examId, 128),
+        score: Math.min(100, Math.max(0, Number(grade.score) || 0)),
+        remarks: clampStr(grade.remarks, 300, ''),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteGradeFromFirestore(gradeId: string, schoolId: string) {
+  const safeId = sanitizeId(gradeId, 'grade');
+  const path = `schools/${schoolId}/grades/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'schools', schoolId, 'grades', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

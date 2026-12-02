@@ -68,17 +68,6 @@ export const Header: React.FC<HeaderProps> = ({
             🇮🇹 <span className="hidden sm:inline">IT</span>
           </button>
           <button
-            onClick={() => onLanguageChange('ar')}
-            className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 ${
-              currentLang === 'ar'
-                ? 'bg-[#00288e] text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-            title="العربية"
-          >
-            🇸🇦 <span className="hidden sm:inline">AR</span>
-          </button>
-          <button
             onClick={() => onLanguageChange('fr')}
             className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 ${
               currentLang === 'fr'
@@ -99,6 +88,17 @@ export const Header: React.FC<HeaderProps> = ({
             title="English"
           >
             🇬🇧 <span className="hidden sm:inline">EN</span>
+          </button>
+          <button
+            onClick={() => onLanguageChange('ar')}
+            className={`px-2 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 ${
+              currentLang === 'ar'
+                ? 'bg-[#00288e] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+            title="العربية"
+          >
+            🇸🇦 <span className="hidden sm:inline">AR</span>
           </button>
         </div>
 
@@ -135,7 +135,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div
           onClick={onAdminProfileClick}
           className="h-9 w-9 rounded-full bg-[#dde1ff] flex items-center justify-center text-[#00288e] text-xs font-bold overflow-hidden cursor-pointer ring-2 ring-slate-100 hover:ring-[#00288e] transition-all shrink-0"
-          title={user.email || user.displayName || 'School Admin'}
+          title={user.email || user.displayName || t.settingsTitle}
         >
           {user.photoURL ? (
             <img

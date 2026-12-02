@@ -376,13 +376,14 @@ service cloud.firestore {
         allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(receiptId)
           && isValidReceipt(incoming(), schoolId, receiptId)
           && isSchoolOwner(schoolId)
-          && existing().status != 'CONFIRMED'
           && incoming().id == existing().id
           && incoming().schoolId == existing().schoolId
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'amount', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName', 'studentInitials', 'matricule', 'amount', 'currency', 'date', 'status', 'updatedAt'
+          ]);
         allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(receiptId)
           && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
       }
@@ -468,13 +469,14 @@ service cloud.firestore {
         allow update: if isVerifiedUser() && isValidId(schoolId) && isValidId(expenseId)
           && isValidExpense(incoming(), schoolId, expenseId)
           && isSchoolOwner(schoolId)
-          && existing().status != 'PAID'
           && incoming().id == existing().id
           && incoming().schoolId == existing().schoolId
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'amount', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'description', 'amount', 'currency', 'paymentMethod', 'status', 'type', 'category', 'updatedAt'
+          ]);
         allow delete: if isVerifiedUser() && isValidId(schoolId) && isValidId(expenseId)
           && isSchoolOwner(schoolId) && existing().ownerId == request.auth.uid;
       }

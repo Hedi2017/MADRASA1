@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Student, SchoolProfile, OFFICIAL_SUBJECTS } from '../types';
 import { Language, Translations } from '../i18n/translations';
 import { localizeSubject, normalizeSubjectName } from '../i18n/localizeData';
 import { SchoolLogoAvatar } from '../utils/schoolLogoHelper';
+import { downloadElementAsPdf, printElementIsolated } from '../utils/pdfExporter';
 
 interface PrintableReportCardModalProps {
   t: Translations;
@@ -11,6 +12,7 @@ interface PrintableReportCardModalProps {
   isOpen: boolean;
   onClose: () => void;
   student: Student | null;
+  mainTeacherName?: string;
 }
 
 export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> = ({
@@ -20,8 +22,11 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
   isOpen,
   onClose,
   student,
+  mainTeacherName,
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   if (!isOpen || !student) return null;
 
@@ -78,38 +83,75 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
 
   const overallAverage = totalCoefficients > 0 ? (totalPoints / totalCoefficients).toFixed(2) : '15.00';
 
+  const handleDownloadPdf = async () => {
+    if (!printAreaRef.current || isDownloadingPdf) return;
+    setPdfError(null);
+    setIsDownloadingPdf(true);
+    try {
+      const safeName = (student.fullName || 'Bulletin').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]+/g, '_');
+      await downloadElementAsPdf(printAreaRef.current, `Bulletin_${safeName}.pdf`);
+    } catch {
+      setPdfError(t.pdfErrorMsg);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
   const handlePrint = () => {
-    window.print();
+    if (!printAreaRef.current) return;
+    setPdfError(null);
+    printElementIsolated(printAreaRef.current);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div className="bg-white w-full max-w-3xl rounded-3xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Controls Bar */}
-        <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-bold text-slate-800 flex items-center gap-2">
             <span className="material-symbols-outlined text-[#00288e]">school</span>
             {t.academicBulletin} - {student.fullName}
           </span>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handlePrint}
-              className="px-4 py-1.5 bg-[#00288e] hover:bg-blue-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all"
+              className="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all"
             >
               <span className="material-symbols-outlined text-sm">print</span>
-              {t.printOrDownloadPdf}
+              <span>{t.printBtn}</span>
             </button>
             <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isDownloadingPdf}
+              className="px-4 py-1.5 bg-[#00288e] hover:bg-blue-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all disabled:opacity-60 shadow-xs"
+            >
+              <span className="material-symbols-outlined text-sm">
+                {isDownloadingPdf ? 'hourglass_top' : 'picture_as_pdf'}
+              </span>
+              <span>{isDownloadingPdf ? t.generatingPdf : t.downloadPdfBtn}</span>
+            </button>
+            <button
+              type="button"
               onClick={onClose}
               className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-500 rounded-lg transition-colors"
+              aria-label={t.close}
             >
               <span className="material-symbols-outlined text-sm">close</span>
             </button>
           </div>
         </div>
 
+        {pdfError && (
+          <div className="mx-6 mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold">
+            {pdfError}
+          </div>
+        )}
+
         {/* Printable Transcript container */}
-        <div className="p-8 overflow-y-auto flex-1 bg-white" ref={printAreaRef}>
+        <div className="p-8 overflow-y-auto flex-1 bg-white">
+          <div ref={printAreaRef} className="bg-white p-2">
           <div className="border-4 border-[#00288e]/30 p-6 rounded-2xl space-y-6">
             {/* Header: Tenant School details */}
             <div className="flex items-center justify-between border-b-2 border-slate-200 pb-4 gap-4">
@@ -185,7 +227,7 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
                   <th className="p-2.5">{t.subjectName}</th>
                   <th className="p-2.5 text-center">{t.coefficient}</th>
                   <th className="p-2.5 text-center">{t.grade}</th>
-                  <th className="p-2.5 text-center">Total</th>
+                  <th className="p-2.5 text-center">{t.totalLabel}</th>
                   <th className="p-2.5">{t.appreciation}</th>
                 </tr>
               </thead>
@@ -210,7 +252,7 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
                   <span>{totalCoefficients}</span>
                 </div>
                 <div className="flex justify-between font-bold text-slate-700">
-                  <span>Points:</span>
+                  <span>{t.pointsLabel}</span>
                   <span>
                     {totalPoints} / {totalCoefficients * 20}
                   </span>
@@ -235,7 +277,7 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
             <div className="pt-10 flex justify-between gap-10 text-xs">
               <div className="text-center space-y-12 flex-1">
                 <p className="font-bold text-slate-500 uppercase tracking-wide">{t.mainTeacher}</p>
-                <p className="text-slate-400 font-medium italic">—</p>
+                <p className="text-slate-700 font-bold">{mainTeacherName || '—'}</p>
               </div>
 
               <div className="text-center space-y-12 flex-1 border-l border-slate-100">
@@ -252,6 +294,7 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
                 </div>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>

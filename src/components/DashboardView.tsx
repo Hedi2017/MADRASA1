@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { NotificationItem, Student } from '../types';
+import { NotificationItem, Student, FinancialReceipt } from '../types';
 import { Language, Translations } from '../i18n/translations';
 import { localizeNotification } from '../i18n/localizeData';
 import { ClassGradesEvolutionChart } from './ClassGradesEvolutionChart';
@@ -9,6 +9,7 @@ interface DashboardViewProps {
   t: Translations;
   currentLang?: string;
   students?: Student[];
+  receipts?: FinancialReceipt[];
   onQuickAction: (action: 'inscrire' | 'pointer' | 'paiement' | 'planning') => void;
   onNavigateToStudents: () => void;
   onNavigateToFinance: () => void;
@@ -24,6 +25,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   t,
   currentLang = 'fr',
   students = [],
+  receipts = [],
   onQuickAction,
   onNavigateToStudents,
   onNavigateToFinance,
@@ -38,26 +40,77 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const hour = new Date().getHours();
   const greeting = hour >= 18 ? t.greetingEvening : t.greetingMorning;
 
+  const avgAttendance = students.length > 0
+    ? Math.round(students.reduce((acc, s) => acc + (s.attendanceRate || 0), 0) / students.length)
+    : 0;
+  const totalCollectedRevenue = receipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const mainCurrency = receipts[0]?.currency || '€';
+
   // State for chart month selection
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(4);
 
   const monthlyRevenueData = useMemo(() => {
     const monthsByLang: Record<Language, string[]> = {
-      fr: ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin'],
-      it: ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu'],
-      en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
-      ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو'],
+      it: ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'],
+      fr: ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'],
+      en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
     };
-    const labels = monthsByLang[(currentLang as Language) || 'fr'] || monthsByLang.fr;
-    const amounts = ['1.200 €', '1.800 €', '1.500 €', '2.200 €', '2.500 €', '2.000 €'];
-    const heights = ['40%', '65%', '50%', '85%', '95%', '75%'];
+    const langKey = (['it', 'fr', 'en', 'ar'].includes(currentLang) ? currentLang : 'fr') as Language;
+    const allMonthNames = monthsByLang[langKey];
 
-    return labels.map((month, idx) => ({
-      month,
-      amount: amounts[idx],
-      height: heights[idx],
-    }));
-  }, [currentLang]);
+    const nowMonth = new Date().getMonth();
+    const monthIndices = Array.from({ length: 6 }, (_, i) => (nowMonth - 5 + i + 12) % 12);
+
+    const monthAliasMap: Record<string, number> = {
+      jan: 0, gen: 0, janvier: 0, gennaio: 0, january: 0, يناير: 0,
+      feb: 1, fév: 1, fev: 1, février: 1, fevrier: 1, febbraio: 1, february: 1, فبراير: 1,
+      mar: 2, mars: 2, marzo: 2, march: 2, مارس: 2,
+      apr: 3, avr: 3, avril: 3, aprile: 3, april: 3, أبريل: 3,
+      may: 4, mai: 4, mag: 4, maggio: 4, مايو: 4,
+      jun: 5, juin: 5, giu: 5, giugno: 5, june: 5, يونيو: 5,
+      jul: 6, juil: 6, juillet: 6, lug: 6, luglio: 6, july: 6, يوليو: 6,
+      aug: 7, aoû: 7, aou: 7, août: 7, aout: 7, ago: 7, agosto: 7, august: 7, أغسطس: 7,
+      sep: 8, sept: 8, set: 8, septembre: 8, settembre: 8, september: 8, سبتمبر: 8,
+      oct: 9, ott: 9, octobre: 9, ottobre: 9, october: 9, أكتوبر: 9,
+      nov: 10, novembre: 10, november: 10, نوفمبر: 10,
+      dec: 11, déc: 11, dic: 11, décembre: 11, decembre: 11, dicembre: 11, december: 11, ديسمبر: 11,
+    };
+
+    const totalsByMonth = new Array(12).fill(0);
+    receipts.forEach((rc) => {
+      const amt = Number(rc.amount) || 0;
+      const dStr = (rc.date || '').trim();
+      const isoMatch = dStr.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (isoMatch) {
+        const m = parseInt(isoMatch[2], 10) - 1;
+        if (m >= 0 && m < 12) {
+          totalsByMonth[m] += amt;
+          return;
+        }
+      }
+      const lower = dStr.toLowerCase();
+      const foundAlias = Object.keys(monthAliasMap).find((k) => lower.includes(k));
+      if (foundAlias) {
+        totalsByMonth[monthAliasMap[foundAlias]] += amt;
+      } else {
+        totalsByMonth[nowMonth] += amt;
+      }
+    });
+
+    const values = monthIndices.map((mIdx) => totalsByMonth[mIdx]);
+    const maxVal = Math.max(...values, 1);
+
+    return monthIndices.map((mIdx, idx) => {
+      const val = values[idx];
+      const pct = val > 0 ? Math.max(18, Math.round((val / maxVal) * 95)) : 12;
+      return {
+        month: allMonthNames[mIdx],
+        amount: `${val.toLocaleString()} ${mainCurrency}`,
+        height: `${pct}%`,
+      };
+    });
+  }, [currentLang, receipts, mainCurrency]);
 
   return (
     <div className="space-y-6">
@@ -101,7 +154,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="h-10 w-10 rounded-lg bg-emerald-100/80 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
             <span className="material-symbols-outlined text-emerald-700">how_to_reg</span>
           </div>
-          <div className="text-2xl md:text-3xl font-bold text-emerald-700">94%</div>
+          <div className="text-2xl md:text-3xl font-bold text-emerald-700">{avgAttendance}%</div>
           <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-1">{t.attendanceRate}</div>
         </div>
 
@@ -113,7 +166,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="h-10 w-10 rounded-lg bg-indigo-100/80 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
             <span className="material-symbols-outlined text-[#170cae]">payments</span>
           </div>
-          <div className="text-2xl md:text-3xl font-bold text-[#170cae]">2.500 €</div>
+          <div className="text-2xl md:text-3xl font-bold text-[#170cae]">
+            {totalCollectedRevenue.toLocaleString()} {mainCurrency}
+          </div>
           <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-1">{t.revenue}</div>
         </div>
       </section>
@@ -199,7 +254,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="absolute top-4 left-5 rtl:left-auto rtl:right-5">
               <span className="text-xs text-slate-400 font-medium">{t.selectedRevenue}</span>
               <div className="text-lg font-bold text-[#00288e]">
-                {monthlyRevenueData[selectedMonthIndex]?.amount || '2.500 €'}
+                {monthlyRevenueData[selectedMonthIndex]?.amount || `0 ${mainCurrency}`}
               </div>
             </div>
 
@@ -294,6 +349,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             return (
               <div
                 key={notif.id}
+                onClick={onOpenNotifications}
                 className="p-4 flex gap-3.5 items-start hover:bg-slate-50/80 transition-colors cursor-pointer"
               >
                 <div

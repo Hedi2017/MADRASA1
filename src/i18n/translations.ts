@@ -1,4 +1,4 @@
-export type Language = 'it' | 'ar' | 'fr' | 'en';
+export type Language = 'it' | 'fr' | 'en' | 'ar';
 
 export interface Translations {
   appName: string;
@@ -382,6 +382,32 @@ export interface Translations {
   confirmDeleteTeacherMsg: string;
   confirmDeleteIrreversible: string;
   statusLabel: string;
+  totalLabel: string;
+  pointsLabel: string;
+  adminDepartment: string;
+  noPaymentsFound: string;
+  totalPaidLabel: string;
+  imageProcessError: string;
+  saveError: string;
+  schoolNameFallback: string;
+  authGenericError: string;
+  editPaymentTitle: string;
+  editPaymentSub: string;
+  editExpenseTitle: string;
+  editExpenseSub: string;
+  paymentStatusLabel: string;
+  currencyLabel: string;
+  descriptionLabel: string;
+  dateLabel: string;
+  confirmDeletePaymentMsg: string;
+  confirmDeleteExpenseMsg: string;
+  downloadPdfBtn: string;
+  printBtn: string;
+  generatingPdf: string;
+  pdfErrorMsg: string;
+  markAllRead: string;
+  deleteExamTooltip: string;
+  confirmDeleteExamMsg: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -758,6 +784,32 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteTeacherMsg: "Stai per eliminare definitivamente la scheda dell'insegnante",
     confirmDeleteIrreversible: "Questa azione è irreversibile. Tutti i dati di questa scheda verranno rimossi dal database.",
     statusLabel: "Stato",
+    totalLabel: "Totale",
+    pointsLabel: "Punti:",
+    adminDepartment: "Amministrazione",
+    noPaymentsFound: "Nessun pagamento trovato per questa ricerca.",
+    totalPaidLabel: "Totale Pagato",
+    imageProcessError: "Impossibile elaborare l'immagine.",
+    saveError: "Errore durante il salvataggio.",
+    schoolNameFallback: "Scuola",
+    authGenericError: "Errore di autenticazione.",
+    editPaymentTitle: "Modifica Pagamento",
+    editPaymentSub: "Aggiorna importo, valuta, data o stato del pagamento",
+    editExpenseTitle: "Modifica Spesa",
+    editExpenseSub: "Aggiorna descrizione, importo, categoria o metodo",
+    paymentStatusLabel: "Stato del Pagamento",
+    currencyLabel: "Valuta",
+    descriptionLabel: "Descrizione",
+    dateLabel: "Data",
+    confirmDeletePaymentMsg: "Stai per eliminare definitivamente questo pagamento:",
+    confirmDeleteExpenseMsg: "Stai per eliminare definitivamente questa spesa:",
+    downloadPdfBtn: "Scarica PDF",
+    printBtn: "Stampa",
+    generatingPdf: "Generazione PDF...",
+    pdfErrorMsg: "Impossibile generare il PDF. Riprova.",
+    markAllRead: "Segna tutto come letto",
+    deleteExamTooltip: "Elimina esame",
+    confirmDeleteExamMsg: "Stai per eliminare definitivamente questo esame:",
   },
   ar: {
     appName: "مدرسة مانيجر",
@@ -1132,6 +1184,32 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteTeacherMsg: "أنت على وشك حذف ملف المدرس نهائياً:",
     confirmDeleteIrreversible: "هذا الإجراء نهائي ولا يمكن التراجع عنه. سيتم مسح هذا الملف من قاعدة البيانات.",
     statusLabel: "الحالة",
+    totalLabel: "المجموع",
+    pointsLabel: "النقاط:",
+    adminDepartment: "الإدارة",
+    noPaymentsFound: "لم يتم العثور على مدفوعات تطابق البحث.",
+    totalPaidLabel: "إجمالي المدفوع",
+    imageProcessError: "تعذر معالجة الصورة.",
+    saveError: "فشل في حفظ البيانات.",
+    schoolNameFallback: "المدرسة",
+    authGenericError: "حدث خطأ في المصادقة.",
+    editPaymentTitle: "تعديل الدفعة المالية",
+    editPaymentSub: "تحديث المبلغ أو العملة أو التاريخ أو حالة الدفع",
+    editExpenseTitle: "تعديل المصروف",
+    editExpenseSub: "تحديث الوصف أو المبلغ أو الفئة أو طريقة الدفع",
+    paymentStatusLabel: "حالة الدفع",
+    currencyLabel: "العملة",
+    descriptionLabel: "الوصف",
+    dateLabel: "التاريخ",
+    confirmDeletePaymentMsg: "أنت على وشك حذف هذه الدفعة المالية نهائياً:",
+    confirmDeleteExpenseMsg: "أنت على وشك حذف هذا المصروف نهائياً:",
+    downloadPdfBtn: "تحميل PDF",
+    printBtn: "طباعة",
+    generatingPdf: "جاري إنشاء ملف PDF...",
+    pdfErrorMsg: "تعذر إنشاء ملف PDF. يرجى المحاولة مرة أخرى.",
+    markAllRead: "تحديد الكل كمقروء",
+    deleteExamTooltip: "حذف الامتحان",
+    confirmDeleteExamMsg: "أنت على وشك حذف هذا الامتحان نهائياً:",
   },
   fr: {
     appName: "MADRASA MANAGER",
@@ -1506,6 +1584,32 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteTeacherMsg: "Vous êtes sur le point d'éliminer définitivement la fiche de l'enseignant :",
     confirmDeleteIrreversible: "Cette action est irréversible. La fiche sera supprimée définitivement de la base de données.",
     statusLabel: "Statut",
+    totalLabel: "Total",
+    pointsLabel: "Points :",
+    adminDepartment: "Administration",
+    noPaymentsFound: "Aucun paiement trouvé pour cette recherche.",
+    totalPaidLabel: "Total Réglé",
+    imageProcessError: "Impossible de traiter l'image.",
+    saveError: "Échec de l'enregistrement.",
+    schoolNameFallback: "École",
+    authGenericError: "Erreur d'authentification.",
+    editPaymentTitle: "Modifier le Paiement",
+    editPaymentSub: "Mettre à jour le montant, la devise, la date ou le statut",
+    editExpenseTitle: "Modifier la Dépense",
+    editExpenseSub: "Mettre à jour la description, le montant, la catégorie ou le mode",
+    paymentStatusLabel: "Statut du Paiement",
+    currencyLabel: "Devise",
+    descriptionLabel: "Description",
+    dateLabel: "Date",
+    confirmDeletePaymentMsg: "Vous êtes sur le point de supprimer définitivement ce paiement :",
+    confirmDeleteExpenseMsg: "Vous êtes sur le point de supprimer définitivement cette dépense :",
+    downloadPdfBtn: "Télécharger PDF",
+    printBtn: "Imprimer",
+    generatingPdf: "Génération du PDF...",
+    pdfErrorMsg: "Impossible de générer le PDF. Veuillez réessayer.",
+    markAllRead: "Tout marquer comme lu",
+    deleteExamTooltip: "Supprimer l'examen",
+    confirmDeleteExamMsg: "Vous êtes sur le point de supprimer définitivement cet examen :",
   },
   en: {
     appName: "MADRASA MANAGER",
@@ -1880,5 +1984,31 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteTeacherMsg: "You are about to permanently delete the teacher record:",
     confirmDeleteIrreversible: "This action cannot be undone. This record will be permanently removed from the database.",
     statusLabel: "Status",
+    totalLabel: "Total",
+    pointsLabel: "Points:",
+    adminDepartment: "Administration",
+    noPaymentsFound: "No payments found for this search.",
+    totalPaidLabel: "Total Paid",
+    imageProcessError: "Could not process image.",
+    saveError: "Failed to save changes.",
+    schoolNameFallback: "School",
+    authGenericError: "Authentication error.",
+    editPaymentTitle: "Edit Payment",
+    editPaymentSub: "Update payment amount, currency, date, or status",
+    editExpenseTitle: "Edit Expense",
+    editExpenseSub: "Update description, amount, category, or method",
+    paymentStatusLabel: "Payment Status",
+    currencyLabel: "Currency",
+    descriptionLabel: "Description",
+    dateLabel: "Date",
+    confirmDeletePaymentMsg: "You are about to permanently delete this payment:",
+    confirmDeleteExpenseMsg: "You are about to permanently delete this expense:",
+    downloadPdfBtn: "Download PDF",
+    printBtn: "Print",
+    generatingPdf: "Generating PDF...",
+    pdfErrorMsg: "Could not generate PDF. Please try again.",
+    markAllRead: "Mark all as read",
+    deleteExamTooltip: "Delete exam",
+    confirmDeleteExamMsg: "You are about to permanently delete this exam:",
   },
 };

@@ -7,15 +7,20 @@ import {
   localizeExpenseDescription,
   localizePaymentMethod,
 } from '../i18n/localizeData';
-import { INITIAL_LEDGER } from '../data/mockData';
 import { exportFinanceToExcel } from '../utils/excelExporter';
 
 interface FinanceViewProps {
   t: Translations;
   currentLang?: Language;
   receipts: FinancialReceipt[];
+  expenses: PaymentTransaction[];
   onGeneratePdfReceipt: (receipt?: FinancialReceipt) => void;
   onAddPayment: () => void;
+  onEditReceipt: (receipt: FinancialReceipt) => void;
+  onDeleteReceipt: (receipt: FinancialReceipt) => void;
+  onAddExpense: (expense: PaymentTransaction) => Promise<void> | void;
+  onEditExpense: (expense: PaymentTransaction) => void;
+  onDeleteExpense: (expense: PaymentTransaction) => void;
   onOpenExcelImport?: () => void;
 }
 
@@ -23,8 +28,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   t,
   currentLang = 'fr',
   receipts,
+  expenses,
   onGeneratePdfReceipt,
   onAddPayment,
+  onEditReceipt,
+  onDeleteReceipt,
+  onAddExpense,
+  onEditExpense,
+  onDeleteExpense,
   onOpenExcelImport,
 }) => {
   const [searchMatricule, setSearchMatricule] = useState<string>('');
@@ -32,38 +43,43 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [selectedDateFilter, setSelectedDateFilter] = useState<string>('');
   const [subTab, setSubTab] = useState<'revenues' | 'expenses'>('revenues');
 
-  // Ledger state
-  const [expenses, setExpenses] = useState<PaymentTransaction[]>(INITIAL_LEDGER);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
 
   // Expense Form States
   const [expenseDesc, setExpenseDesc] = useState('');
   const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseCurrency, setExpenseCurrency] = useState('€');
   const [expenseCategory, setExpenseCategory] = useState('Salaires');
   const [expenseMethod, setExpenseMethod] = useState('Virement');
+  const [expenseDate, setExpenseDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   // Calculations
-  const totalRevenues = receipts.reduce((sum, r) => sum + r.amount, 0);
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const mainCurrency = receipts[0]?.currency || expenses[0]?.currency || '€';
+  const totalRevenues = receipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  const totalExpenses = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   const balance = totalRevenues - totalExpenses;
 
-  const handleAddExpense = (e: React.FormEvent) => {
+  const handleAddExpenseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expenseDesc.trim() || !expenseAmount) return;
 
+    const parsedAmount = Number.isFinite(parseFloat(expenseAmount))
+      ? Math.max(0, parseFloat(expenseAmount))
+      : 0;
+
     const newExpense: PaymentTransaction = {
       id: `led-new-${Date.now()}`,
-      date: t.todayLabel,
-      description: expenseDesc,
-      amount: parseFloat(expenseAmount),
-      currency: '€',
+      date: expenseDate || new Date().toISOString().slice(0, 10),
+      description: expenseDesc.trim(),
+      amount: parsedAmount,
+      currency: expenseCurrency || '€',
       paymentMethod: expenseMethod,
       status: 'PAID',
       type: 'EXPENSE',
       category: expenseCategory,
     };
 
-    setExpenses((prev) => [newExpense, ...prev]);
+    await onAddExpense(newExpense);
     setShowExpenseForm(false);
     setExpenseDesc('');
     setExpenseAmount('');
@@ -166,7 +182,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 )}
 
                 <button
-                  onClick={() => onGeneratePdfReceipt()}
+                  onClick={() => onGeneratePdfReceipt(filteredReceipts[0] || receipts[0])}
                   className="flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-[#00288e] text-white rounded-lg font-bold text-xs active:scale-95 transition-all hover:bg-blue-800 shadow-xs"
                 >
                   <span className="material-symbols-outlined text-lg">picture_as_pdf</span>
@@ -248,7 +264,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           </h3>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-extrabold text-emerald-600">+{totalRevenues.toLocaleString()}</span>
-            <span className="text-sm font-bold text-emerald-600/70">€</span>
+            <span className="text-sm font-bold text-emerald-600/70">{mainCurrency}</span>
           </div>
           <div className="mt-3 flex items-center text-teal-700 gap-1 text-xs font-semibold">
             <span className="material-symbols-outlined text-base">trending_up</span>
@@ -266,7 +282,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           </h3>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-extrabold text-red-600">-{totalExpenses.toLocaleString()}</span>
-            <span className="text-sm font-bold text-red-600/70">€</span>
+            <span className="text-sm font-bold text-red-600/70">{mainCurrency}</span>
           </div>
           <div className="mt-3 flex items-center text-slate-500 gap-1 text-xs font-medium">
             <span className="material-symbols-outlined text-base">receipt_long</span>
@@ -286,7 +302,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             <span className={`text-3xl font-extrabold ${balance >= 0 ? 'text-[#00288e]' : 'text-rose-600'}`}>
               {balance >= 0 ? '+' : ''}{balance.toLocaleString()}
             </span>
-            <span className="text-sm font-bold text-slate-500">€</span>
+            <span className="text-sm font-bold text-slate-500">{mainCurrency}</span>
           </div>
           <div className={`mt-3 flex items-center gap-1 text-xs font-semibold ${balance >= 0 ? 'text-indigo-700' : 'text-rose-600'}`}>
             <span className="material-symbols-outlined text-base">{balance >= 0 ? 'check_circle' : 'warning'}</span>
@@ -322,8 +338,8 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       {/* Expense Addition Card */}
       {showExpenseForm && (
         <form
-          onSubmit={handleAddExpense}
-          className="bg-white p-5 rounded-2xl border-2 border-red-200 shadow-xs space-y-4 max-w-xl"
+          onSubmit={handleAddExpenseSubmit}
+          className="bg-white p-5 rounded-2xl border-2 border-red-200 shadow-xs space-y-4 max-w-2xl"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-2">
             <span className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -352,17 +368,34 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">{t.amountInEuro} *</label>
-              <input
-                type="number"
-                required
-                min="1"
-                placeholder="250"
-                value={expenseAmount}
-                onChange={(e) => setExpenseAmount(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-hidden"
-              />
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t.tableAmount} *</label>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  placeholder="250"
+                  value={expenseAmount}
+                  onChange={(e) => setExpenseAmount(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t.currencyLabel}</label>
+                <select
+                  value={expenseCurrency}
+                  onChange={(e) => setExpenseCurrency(e.target.value)}
+                  className="w-full px-2 py-2 text-xs rounded-lg border border-slate-200"
+                >
+                  <option value="€">€</option>
+                  <option value="MAD">MAD</option>
+                  <option value="$">$</option>
+                  <option value="CHF">CHF</option>
+                  <option value="£">£</option>
+                </select>
+              </div>
             </div>
 
             <div>
@@ -370,7 +403,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <select
                 value={expenseCategory}
                 onChange={(e) => setExpenseCategory(e.target.value)}
-                className="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200"
+                className="w-full px-2 py-2 text-xs rounded-lg border border-slate-200"
               >
                 <option value="Salaires">{t.catSalaries}</option>
                 <option value="Fournitures">{t.catSupplies}</option>
@@ -379,17 +412,28 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">{t.paymentMethod}</label>
-              <select
-                value={expenseMethod}
-                onChange={(e) => setExpenseMethod(e.target.value)}
-                className="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200"
-              >
-                <option value="Virement">{t.bankTransfer}</option>
-                <option value="Espèces">{t.cash}</option>
-                <option value="Check">{t.check}</option>
-              </select>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t.paymentMethod}</label>
+                <select
+                  value={expenseMethod}
+                  onChange={(e) => setExpenseMethod(e.target.value)}
+                  className="w-full px-2 py-2 text-xs rounded-lg border border-slate-200"
+                >
+                  <option value="Virement">{t.bankTransfer}</option>
+                  <option value="Espèces">{t.cash}</option>
+                  <option value="Check">{t.check}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{t.dateLabel}</label>
+                <input
+                  type="date"
+                  value={expenseDate}
+                  onChange={(e) => setExpenseDate(e.target.value)}
+                  className="w-full px-2 py-2 text-xs rounded-lg border border-slate-200"
+                />
+              </div>
             </div>
           </div>
 
@@ -422,7 +466,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           <div className="overflow-x-auto">
             {filteredReceipts.length === 0 ? (
               <div className="p-8 text-center text-slate-500 text-sm">
-                {t.noStudentsFound}
+                {t.noPaymentsFound}
               </div>
             ) : (
               <table className="w-full text-left rtl:text-right">
@@ -448,19 +492,40 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         </div>
                       </td>
                       <td className="px-5 py-3.5 font-mono text-xs text-slate-500">{rc.matricule}</td>
-                      <td className="px-5 py-3.5 font-bold text-emerald-600">+{rc.amount} €</td>
+                      <td className="px-5 py-3.5 font-bold text-emerald-600">
+                        +{rc.amount.toLocaleString()} {rc.currency || '€'}
+                      </td>
                       <td className="px-5 py-3.5 text-slate-500 text-xs">{localizeDateLabel(rc.date, currentLang)}</td>
                       <td className="px-5 py-3.5">
                         {renderReceiptStatus(rc.status)}
                       </td>
                       <td className="px-5 py-3.5 text-right rtl:text-left">
-                        <button
-                          onClick={() => onGeneratePdfReceipt(rc)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-[#00288e] hover:bg-blue-50 transition-colors"
-                          title={t.generatePdfReceipt}
-                        >
-                          <span className="material-symbols-outlined text-lg">print</span>
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEditReceipt(rc)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#00288e] hover:bg-blue-50 transition-colors"
+                            title={t.edit}
+                          >
+                            <span className="material-symbols-outlined text-lg">edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onGeneratePdfReceipt(rc)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#00288e] hover:bg-blue-50 transition-colors"
+                            title={t.generatePdfReceipt}
+                          >
+                            <span className="material-symbols-outlined text-lg">print</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteReceipt(rc)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            title={t.deletePermanent}
+                          >
+                            <span className="material-symbols-outlined text-lg">delete_forever</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -477,36 +542,79 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left rtl:text-right">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500 text-xs font-bold uppercase border-b border-slate-200">
-                  <th className="px-5 py-3">{t.tableDescription}</th>
-                  <th className="px-5 py-3">{t.expenseCategory}</th>
-                  <th className="px-5 py-3">{t.tableAmount}</th>
-                  <th className="px-5 py-3">{t.tableDate}</th>
-                  <th className="px-5 py-3">{t.tableMethod}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {expenses.map((exp) => (
-                  <tr key={exp.id} className="hover:bg-slate-50/50">
-                    <td className="px-5 py-3.5 font-bold text-slate-900">
-                      {localizeExpenseDescription(exp.description, currentLang)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span className="px-2.5 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-md">
-                        {localizeCategory(exp.category, currentLang, t.expenseDefaultTag)}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 font-bold text-red-600">-{exp.amount} €</td>
-                    <td className="px-5 py-3.5 text-slate-500 text-xs">{localizeDateLabel(exp.date, currentLang)}</td>
-                    <td className="px-5 py-3.5 text-slate-600 text-xs font-medium">
-                      {localizePaymentMethod(exp.paymentMethod, currentLang)}
-                    </td>
+            {expenses.length === 0 ? (
+              <div className="p-8 text-center text-slate-500 text-sm">
+                {t.noPaymentsYet}
+              </div>
+            ) : (
+              <table className="w-full text-left rtl:text-right">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 text-xs font-bold uppercase border-b border-slate-200">
+                    <th className="px-5 py-3">{t.tableDescription}</th>
+                    <th className="px-5 py-3">{t.expenseCategory}</th>
+                    <th className="px-5 py-3">{t.tableAmount}</th>
+                    <th className="px-5 py-3">{t.tableDate}</th>
+                    <th className="px-5 py-3">{t.tableMethod}</th>
+                    <th className="px-5 py-3">{t.tableStatus}</th>
+                    <th className="px-5 py-3 text-right rtl:text-left">{t.tableAction}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {expenses.map((exp) => (
+                    <tr key={exp.id} className="hover:bg-slate-50/50">
+                      <td className="px-5 py-3.5 font-bold text-slate-900">
+                        {localizeExpenseDescription(exp.description, currentLang)}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="px-2.5 py-0.5 text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-md">
+                          {localizeCategory(exp.category, currentLang, t.expenseDefaultTag)}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 font-bold text-red-600">
+                        -{exp.amount.toLocaleString()} {exp.currency || '€'}
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-500 text-xs">{localizeDateLabel(exp.date, currentLang)}</td>
+                      <td className="px-5 py-3.5 text-slate-600 text-xs font-medium">
+                        {localizePaymentMethod(exp.paymentMethod, currentLang)}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                            exp.status === 'PAID'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : exp.status === 'PARTIAL'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {exp.status === 'PAID' ? t.paid : exp.status === 'PARTIAL' ? t.partial : t.pending}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right rtl:text-left">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEditExpense(exp)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#00288e] hover:bg-blue-50 transition-colors"
+                            title={t.edit}
+                          >
+                            <span className="material-symbols-outlined text-lg">edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteExpense(exp)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            title={t.deletePermanent}
+                          >
+                            <span className="material-symbols-outlined text-lg">delete_forever</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
       )}

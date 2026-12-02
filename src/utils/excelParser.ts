@@ -1,4 +1,13 @@
 import * as XLSX from 'xlsx';
+import { triggerBlobDownload } from './pdfExporter';
+
+function downloadSampleWorkbook(wb: XLSX.WorkBook, filename: string): void {
+  const wbArray = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const blob = new Blob([wbArray], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  triggerBlobDownload(blob, filename);
+}
 
 export type RubricCategory = 'students' | 'teachers' | 'finance' | 'exams';
 
@@ -755,7 +764,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
 
     const ws = XLSX.utils.json_to_sheet(sampleStudents);
     XLSX.utils.book_append_sheet(wb, ws, 'Élèves & Paiements');
-    XLSX.writeFile(wb, 'modele_madrasa_eleves_avec_paiements.xlsx');
+    downloadSampleWorkbook(wb, 'modele_madrasa_eleves_avec_paiements.xlsx');
     return;
   }
 
@@ -789,7 +798,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
 
     const ws = XLSX.utils.json_to_sheet(sampleTeachers);
     XLSX.utils.book_append_sheet(wb, ws, 'Enseignants');
-    XLSX.writeFile(wb, 'modele_madrasa_enseignants.xlsx');
+    downloadSampleWorkbook(wb, 'modele_madrasa_enseignants.xlsx');
     return;
   }
 
@@ -843,7 +852,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
 
     const ws = XLSX.utils.json_to_sheet(sampleFinance);
     XLSX.utils.book_append_sheet(wb, ws, 'Paiements & Finances');
-    XLSX.writeFile(wb, 'modele_madrasa_finances_paiements.xlsx');
+    downloadSampleWorkbook(wb, 'modele_madrasa_finances_paiements.xlsx');
     return;
   }
 
@@ -883,7 +892,7 @@ export function generateSampleExcel(rubric: RubricCategory) {
 
     const ws = XLSX.utils.json_to_sheet(sampleExams);
     XLSX.utils.book_append_sheet(wb, ws, 'Notes & Examens');
-    XLSX.writeFile(wb, 'modele_madrasa_notes_examens.xlsx');
+    downloadSampleWorkbook(wb, 'modele_madrasa_notes_examens.xlsx');
     return;
   }
 }

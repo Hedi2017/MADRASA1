@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Student } from '../types';
+import { Student, PaymentTransaction } from '../types';
 import { Language, Translations } from '../i18n/translations';
 import {
   localizeDateLabel,
@@ -12,25 +12,39 @@ interface StudentProfileViewProps {
   t: Translations;
   currentLang?: Language;
   student: Student;
+  academicYear?: string;
+  mainTeacherName?: string;
   onBack: () => void;
   onEditStudent: (student: Student) => void;
   onDeleteStudent: (student: Student) => void;
   onGenerateReportCard: (student: Student) => void;
   onAddTransaction: (student: Student) => void;
+  onEditTransaction: (student: Student, tx: PaymentTransaction) => void;
+  onDeleteTransaction: (student: Student, tx: PaymentTransaction) => void;
 }
 
 export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   t,
   currentLang = 'fr',
   student,
+  academicYear,
+  mainTeacherName,
   onBack,
   onEditStudent,
   onDeleteStudent,
   onGenerateReportCard,
   onAddTransaction,
+  onEditTransaction,
+  onDeleteTransaction,
 }) => {
   const [activeTab, setActiveTab] = useState<'infos' | 'parents' | 'scolarite' | 'paiements'>('infos');
-  const [contactNotice, setContactNotice] = useState<string | null>(null);
+  const [contactNotice, setContactNotice] = useState<{ idx: number; text: string } | null>(null);
+
+  const studentTotalPaid = student.transactions.reduce(
+    (sum, tx) => (tx.status !== 'UNPAID' ? sum + (Number(tx.amount) || 0) : sum),
+    0
+  );
+  const primaryCurrency = student.transactions[0]?.currency || '€';
 
   return (
     <div className="space-y-6 pb-20">
@@ -334,23 +348,23 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                     <span className="material-symbols-outlined text-lg">mail</span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-500 block">Email</span>
+                    <span className="text-[11px] text-slate-500 block">{t.emailLabel}</span>
                     <p className="font-bold text-sm text-slate-900">{parent.email}</p>
                   </div>
                 </div>
 
                 <button
                   onClick={() => {
-                    setContactNotice(`${t.callParentMsg} ${parent.fullName}: ${parent.phone}`);
+                    setContactNotice({ idx, text: `${t.callParentMsg} ${parent.fullName}: ${parent.phone}` });
                     setTimeout(() => setContactNotice(null), 4000);
                   }}
                   className="w-full py-2.5 text-[#00288e] font-bold text-xs border-2 border-[#00288e]/20 rounded-xl hover:bg-blue-50 transition-colors active:scale-98"
                 >
                   {t.contactParent}
                 </button>
-                {contactNotice && (
+                {contactNotice && contactNotice.idx === idx && (
                   <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-center">
-                    {contactNotice}
+                    {contactNotice.text}
                   </p>
                 )}
               </div>
@@ -375,14 +389,14 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
               <span className="text-xs font-bold text-[#00288e] block uppercase mb-1">
                 {t.currentYear}
               </span>
-              <p className="text-base font-bold text-slate-800">2023 - 2024</p>
+              <p className="text-base font-bold text-slate-800">{academicYear || '2025 - 2026'}</p>
             </div>
 
             <div className="p-4 bg-slate-50 rounded-xl border-t-4 border-teal-600 border-slate-200">
               <span className="text-xs font-bold text-teal-700 block uppercase mb-1">
                 {t.mainTeacher}
               </span>
-              <p className="text-base font-bold text-slate-800">Prof. Zahiri</p>
+              <p className="text-base font-bold text-slate-800">{mainTeacherName || '—'}</p>
             </div>
 
             <div className="p-4 bg-slate-50 rounded-xl border-t-4 border-indigo-600 border-slate-200">
@@ -408,7 +422,7 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                 {t.newPayment}
               </button>
               <span className="px-3 py-1 bg-teal-100 text-teal-800 text-xs font-bold rounded-full">
-                {t.balance}
+                {t.totalPaidLabel}: {studentTotalPaid.toLocaleString()} {primaryCurrency}
               </span>
             </div>
           </div>
@@ -426,7 +440,8 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                     <th className="p-4">{t.tableDescription}</th>
                     <th className="p-4">{t.tableAmount}</th>
                     <th className="p-4">{t.tableMethod}</th>
-                    <th className="p-4 text-right rtl:text-left">{t.tableStatus}</th>
+                    <th className="p-4">{t.tableStatus}</th>
+                    <th className="p-4 text-right rtl:text-left">{t.tableAction}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -435,13 +450,41 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                       <td className="p-4 text-slate-600">{localizeDateLabel(tx.date, currentLang)}</td>
                       <td className="p-4 font-bold text-slate-900">{localizeTxDescription(tx.description, currentLang)}</td>
                       <td className="p-4 font-bold text-slate-800">
-                        {tx.amount.toLocaleString()} €
+                        {tx.amount.toLocaleString()} {tx.currency || '€'}
                       </td>
                       <td className="p-4 text-slate-600">{localizePaymentMethod(tx.paymentMethod, currentLang)}</td>
-                      <td className="p-4 text-right rtl:text-left">
-                        <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full border border-emerald-200">
-                          {tx.status === 'PAID' ? t.paid : t.pending}
+                      <td className="p-4">
+                        <span
+                          className={`px-2.5 py-1 text-[10px] font-bold rounded-full border ${
+                            tx.status === 'PAID'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                              : tx.status === 'PARTIAL'
+                              ? 'bg-amber-100 text-amber-800 border-amber-200'
+                              : 'bg-rose-100 text-rose-800 border-rose-200'
+                          }`}
+                        >
+                          {tx.status === 'PAID' ? t.paid : tx.status === 'PARTIAL' ? t.partial : t.pending}
                         </span>
+                      </td>
+                      <td className="p-4 text-right rtl:text-left">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEditTransaction(student, tx)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#00288e] hover:bg-blue-50 transition-colors"
+                            title={t.edit}
+                          >
+                            <span className="material-symbols-outlined text-lg">edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTransaction(student, tx)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            title={t.deletePermanent}
+                          >
+                            <span className="material-symbols-outlined text-lg">delete_forever</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -51,7 +51,7 @@ export const SchoolOnboardingModal: React.FC<SchoolOnboardingModalProps> = ({
       const compressed = await compressSchoolLogoFile(file);
       setSchoolLogoUrl(compressed);
     } catch (err) {
-      setErrorMsg((err as Error).message || 'Could not process image.');
+      setErrorMsg((err as Error).message || t.imageProcessError);
     }
   };
 
@@ -76,7 +76,7 @@ export const SchoolOnboardingModal: React.FC<SchoolOnboardingModalProps> = ({
         includeSampleData
       );
     } catch (err) {
-      setErrorMsg((err as Error).message || 'Failed to save school profile.');
+      setErrorMsg((err as Error).message || t.saveError);
       setIsSaving(false);
     }
   };

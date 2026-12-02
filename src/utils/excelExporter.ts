@@ -2,6 +2,15 @@ import * as XLSX from 'xlsx';
 import { Student, Teacher, FinancialReceipt } from '../types';
 import { Language } from '../i18n/translations';
 import { localizeSubject } from '../i18n/localizeData';
+import { triggerBlobDownload } from './pdfExporter';
+
+function downloadWorkbook(workbook: XLSX.WorkBook, filename: string): void {
+  const wbArray = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+  const blob = new Blob([wbArray], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  triggerBlobDownload(blob, filename);
+}
 
 /**
  * Utility functions for exporting data to professional Excel (.xlsx) workbooks
@@ -300,7 +309,7 @@ export function exportStudentsToExcel(
   XLSX.utils.book_append_sheet(workbook, worksheet, L.studentsSheet);
 
   const finalName = filename || `${L.studentsFilePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  XLSX.writeFile(workbook, finalName);
+  downloadWorkbook(workbook, finalName);
 }
 
 export function exportTeachersToExcel(
@@ -335,7 +344,7 @@ export function exportTeachersToExcel(
   XLSX.utils.book_append_sheet(workbook, worksheet, L.teachersSheet);
 
   const finalName = filename || `${L.teachersFilePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  XLSX.writeFile(workbook, finalName);
+  downloadWorkbook(workbook, finalName);
 }
 
 export function exportFinanceToExcel(
@@ -375,6 +384,6 @@ export function exportFinanceToExcel(
   XLSX.utils.book_append_sheet(workbook, worksheet, L.financeSheet);
 
   const finalName = filename || `${L.financeFilePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  XLSX.writeFile(workbook, finalName);
+  downloadWorkbook(workbook, finalName);
 }
 

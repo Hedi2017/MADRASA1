@@ -11,6 +11,8 @@ import {
   NavigationTab,
   Student,
   Teacher,
+  Exam,
+  Grade,
   FinancialReceipt,
   PaymentTransaction,
   NotificationItem,
@@ -25,12 +27,24 @@ import {
   deleteStudentFromFirestore,
   updateStudentGradesInFirestore,
   updateStudentTransactionsInFirestore,
+  updateStudentAttendanceInFirestore,
   saveReceiptToFirestore,
+  updateReceiptInFirestore,
+  deleteReceiptFromFirestore,
+  saveExpenseToFirestore,
+  updateExpenseInFirestore,
+  deleteExpenseFromFirestore,
   saveTeacherToFirestore,
   updateTeacherInFirestore,
   deleteTeacherFromFirestore,
   toggleTeacherStatusInFirestore,
   saveNotificationToFirestore,
+  markNotificationReadInFirestore,
+  saveExamToFirestore,
+  updateExamAverageInFirestore,
+  deleteExamFromFirestore,
+  upsertGradeInFirestore,
+  deleteGradeFromFirestore,
   saveStudentsBatchToFirestore,
   saveTeachersBatchToFirestore,
   saveReceiptsBatchToFirestore,
@@ -53,6 +67,9 @@ import {
   AddStudentModal,
   EditStudentModal,
   EditTeacherModal,
+  EditPaymentModal,
+  EditStudentTransactionModal,
+  EditExpenseModal,
   ConfirmDeleteModal,
   AttendanceModal,
   AddPaymentModal,
@@ -79,18 +96,28 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<NavigationTab>('dashboard');
   const [students, setStudents] = useState<Student[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [grades, setGrades] = useState<Grade[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [receipts, setReceipts] = useState<FinancialReceipt[]>([]);
+  const [expenses, setExpenses] = useState<PaymentTransaction[]>([]);
 
   // Modal Dialog states
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
+  const [editingReceipt, setEditingReceipt] = useState<FinancialReceipt | null>(null);
+  const [editingExpense, setEditingExpense] = useState<PaymentTransaction | null>(null);
+  const [editingStudentTx, setEditingStudentTx] = useState<{
+    student: Student;
+    tx: PaymentTransaction;
+  } | null>(null);
   const [deletingTarget, setDeletingTarget] = useState<{
-    type: 'student' | 'teacher';
+    type: 'student' | 'teacher' | 'payment' | 'expense' | 'exam';
     id: string;
     name: string;
+    studentId?: string;
   } | null>(null);
   const [isAttendanceOpen, setIsAttendanceOpen] = useState(false);
   const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
@@ -111,7 +138,10 @@ export default function App() {
         setSchoolProfile(null);
         setStudents([]);
         setTeachers([]);
+        setExams([]);
+        setGrades([]);
         setReceipts([]);
+        setExpenses([]);
         setNotifications([]);
         setSelectedStudent(null);
         setSchoolLoading(false);
@@ -193,6 +223,15 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.LIST, receiptsPath)
     );
 
+    const expensesPath = `schools/${schoolId}/expenses`;
+    const unsubExpenses = onSnapshot(
+      query(collection(db, 'schools', schoolId, 'expenses'), ownerConstraint),
+      (snap) => {
+        setExpenses(snap.docs.map((d) => d.data() as PaymentTransaction));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, expensesPath)
+    );
+
     const notificationsPath = `schools/${schoolId}/notifications`;
     const unsubNotifs = onSnapshot(
       query(collection(db, 'schools', schoolId, 'notifications'), ownerConstraint),
@@ -202,11 +241,32 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.LIST, notificationsPath)
     );
 
+    const examsPath = `schools/${schoolId}/exams`;
+    const unsubExams = onSnapshot(
+      query(collection(db, 'schools', schoolId, 'exams'), ownerConstraint),
+      (snap) => {
+        setExams(snap.docs.map((d) => d.data() as Exam));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, examsPath)
+    );
+
+    const gradesPath = `schools/${schoolId}/grades`;
+    const unsubGrades = onSnapshot(
+      query(collection(db, 'schools', schoolId, 'grades'), ownerConstraint),
+      (snap) => {
+        setGrades(snap.docs.map((d) => d.data() as Grade));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, gradesPath)
+    );
+
     return () => {
       unsubStudents();
       unsubTeachers();
       unsubReceipts();
+      unsubExpenses();
       unsubNotifs();
+      unsubExams();
+      unsubGrades();
     };
   }, [authReady, user, schoolProfile]);
 
@@ -286,9 +346,9 @@ export default function App() {
     const newStudent: Student = {
       id: newId,
       matricule: newMatricule,
-      firstName: newStudentData.firstName || 'New',
-      lastName: newStudentData.lastName || 'Student',
-      fullName: newStudentData.fullName || 'New Student',
+      firstName: newStudentData.firstName || t.newStudent,
+      lastName: newStudentData.lastName || t.colStudentSingle,
+      fullName: newStudentData.fullName || t.newStudent,
       classGroup: newStudentData.classGroup || '6ème A',
       status: 'ACTIVE',
       avatarUrl:
@@ -330,7 +390,10 @@ export default function App() {
     setCurrentTab('student-detail');
   };
 
-  const handleAddPaymentAdded = async (newReceipt: FinancialReceipt) => {
+  const handleAddPaymentAdded = async (
+    newReceipt: FinancialReceipt,
+    meta?: { description: string; paymentMethod: string }
+  ) => {
     if (!schoolProfile || !user) return;
 
     await saveReceiptToFirestore(newReceipt, schoolProfile.id, user.uid);
@@ -339,19 +402,31 @@ export default function App() {
       (s) => s.matricule === newReceipt.matricule || s.fullName === newReceipt.studentName
     );
     if (matched) {
+      const txStatus: PaymentTransaction['status'] =
+        newReceipt.status === 'CONFIRMED'
+          ? 'PAID'
+          : newReceipt.status === 'PARTIAL'
+          ? 'PARTIAL'
+          : 'UNPAID';
       const updatedTxs: PaymentTransaction[] = [
         {
-          id: `tx-${Date.now()}`,
+          id: newReceipt.id,
           date: newReceipt.date,
-          description: t.tuitionFees,
+          description: meta?.description || t.tuitionFees,
           amount: newReceipt.amount,
-          currency: '€',
-          paymentMethod: t.cash,
-          status: 'PAID',
+          currency: newReceipt.currency || '€',
+          paymentMethod: meta?.paymentMethod || 'Espèces',
+          status: txStatus,
           type: 'REVENUE',
         },
         ...matched.transactions,
       ];
+      setStudents((prev) =>
+        prev.map((s) => (s.id === matched.id ? { ...s, transactions: updatedTxs } : s))
+      );
+      setSelectedStudent((prev) =>
+        prev?.id === matched.id ? { ...prev, transactions: updatedTxs } : prev
+      );
       await updateStudentTransactionsInFirestore(matched.id, updatedTxs, schoolProfile.id);
     }
 
@@ -359,9 +434,167 @@ export default function App() {
     setIsPrintableReceiptOpen(true);
   };
 
+  const handleUpdateReceiptSubmit = async (updatedReceipt: FinancialReceipt) => {
+    if (!schoolProfile) return;
+    setReceipts((prev) => prev.map((r) => (r.id === updatedReceipt.id ? updatedReceipt : r)));
+    await updateReceiptInFirestore(updatedReceipt, schoolProfile.id);
+
+    const mappedStatus: PaymentTransaction['status'] =
+      updatedReceipt.status === 'CONFIRMED'
+        ? 'PAID'
+        : updatedReceipt.status === 'PARTIAL'
+        ? 'PARTIAL'
+        : 'UNPAID';
+
+    for (const stud of students) {
+      if (stud.transactions.some((tx) => tx.id === updatedReceipt.id)) {
+        const nextTxs = stud.transactions.map((tx) =>
+          tx.id === updatedReceipt.id
+            ? {
+                ...tx,
+                amount: updatedReceipt.amount,
+                currency: updatedReceipt.currency || '€',
+                date: updatedReceipt.date,
+                status: mappedStatus,
+              }
+            : tx
+        );
+        setStudents((prev) =>
+          prev.map((s) => (s.id === stud.id ? { ...s, transactions: nextTxs } : s))
+        );
+        setSelectedStudent((prev) =>
+          prev?.id === stud.id ? { ...prev, transactions: nextTxs } : prev
+        );
+        await updateStudentTransactionsInFirestore(stud.id, nextTxs, schoolProfile.id);
+      }
+    }
+  };
+
+  const handleAddExpense = async (newExpense: PaymentTransaction) => {
+    if (!schoolProfile || !user) return;
+    setExpenses((prev) => [newExpense, ...prev]);
+    await saveExpenseToFirestore(newExpense, schoolProfile.id, user.uid);
+  };
+
+  const handleUpdateExpenseSubmit = async (updatedExpense: PaymentTransaction) => {
+    if (!schoolProfile) return;
+    setExpenses((prev) => prev.map((e) => (e.id === updatedExpense.id ? updatedExpense : e)));
+    await updateExpenseInFirestore(updatedExpense, schoolProfile.id);
+  };
+
+  const handleUpdateStudentTransactionSubmit = async (updatedTx: PaymentTransaction) => {
+    if (!schoolProfile || !editingStudentTx) return;
+    const targetStudent = editingStudentTx.student;
+    const nextTxs = targetStudent.transactions.map((tx) =>
+      tx.id === updatedTx.id ? updatedTx : tx
+    );
+
+    setStudents((prev) =>
+      prev.map((s) => (s.id === targetStudent.id ? { ...s, transactions: nextTxs } : s))
+    );
+    setSelectedStudent((prev) =>
+      prev?.id === targetStudent.id ? { ...prev, transactions: nextTxs } : prev
+    );
+    await updateStudentTransactionsInFirestore(targetStudent.id, nextTxs, schoolProfile.id);
+
+    const matchingReceipt = receipts.find((r) => r.id === updatedTx.id);
+    if (matchingReceipt) {
+      const nextStatus: FinancialReceipt['status'] =
+        updatedTx.status === 'PAID'
+          ? 'CONFIRMED'
+          : updatedTx.status === 'PARTIAL'
+          ? 'PARTIAL'
+          : 'PENDING';
+      const nextReceipt: FinancialReceipt = {
+        ...matchingReceipt,
+        amount: updatedTx.amount,
+        currency: updatedTx.currency || '€',
+        date: updatedTx.date,
+        status: nextStatus,
+      };
+      setReceipts((prev) => prev.map((r) => (r.id === nextReceipt.id ? nextReceipt : r)));
+      await updateReceiptInFirestore(nextReceipt, schoolProfile.id);
+    }
+  };
+
   const handleOpenReceiptPrint = (receipt?: FinancialReceipt) => {
-    setSelectedReceiptForPrint(receipt);
+    setSelectedReceiptForPrint(receipt || receipts[0]);
     setIsPrintableReceiptOpen(true);
+  };
+
+  const handleSaveAttendance = async (
+    absentIds: string[],
+    presentIds: string[],
+    selectedClass: string
+  ) => {
+    if (!schoolProfile || !user) return;
+
+    const absentSet = new Set(absentIds);
+    const presentSet = new Set(presentIds);
+
+    const updates: Array<{ id: string; nextRate: number; nextAbsences: number }> = [];
+    students.forEach((stud) => {
+      if (absentSet.has(stud.id)) {
+        const nextAbsences = (stud.absencesCount || 0) + 1;
+        const nextRate = Math.max(0, Math.min(100, (stud.attendanceRate ?? 98) - 2));
+        updates.push({ id: stud.id, nextRate, nextAbsences });
+      } else if (presentSet.has(stud.id)) {
+        const nextRate = Math.min(100, (stud.attendanceRate ?? 98) + 1);
+        const nextAbsences = stud.absencesCount || 0;
+        if (nextRate !== stud.attendanceRate) {
+          updates.push({ id: stud.id, nextRate, nextAbsences });
+        }
+      }
+    });
+
+    for (const u of updates) {
+      await updateStudentAttendanceInFirestore(u.id, u.nextRate, u.nextAbsences, schoolProfile.id);
+    }
+
+    const notif: NotificationItem = {
+      id: `notif-${Date.now()}`,
+      type: 'attendance',
+      title: t.modalAttendanceTitle,
+      message: `${selectedClass === 'Tous' ? t.all : selectedClass}: ${presentIds.length} ${t.present.toLowerCase()} • ${absentIds.length} ${t.absent.toLowerCase()}`,
+      timeAgo: getNowLabel(),
+      read: false,
+    };
+    await saveNotificationToFirestore(notif, schoolProfile.id, user.uid);
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (!schoolProfile) return;
+    const unread = notifications.filter((n) => !n.read);
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    for (const nf of unread) {
+      await markNotificationReadInFirestore(nf.id, schoolProfile.id);
+    }
+  };
+
+  const handleCreateExam = async (exam: Exam) => {
+    if (!schoolProfile || !user) return;
+    setExams((prev) => [exam, ...prev]);
+    await saveExamToFirestore(exam, schoolProfile.id, user.uid);
+  };
+
+  const handleSaveExamGrades = async (
+    examId: string,
+    nextAverage: number,
+    savedGrades: Grade[]
+  ) => {
+    if (!schoolProfile || !user) return;
+    setExams((prev) =>
+      prev.map((ex) => (ex.id === examId ? { ...ex, averageGrade: nextAverage } : ex))
+    );
+    await updateExamAverageInFirestore(examId, nextAverage, schoolProfile.id);
+
+    setGrades((prev) => {
+      const remaining = prev.filter((g) => g.examId !== examId);
+      return [...remaining, ...savedGrades];
+    });
+    for (const gr of savedGrades) {
+      await upsertGradeInFirestore(gr, schoolProfile.id, user.uid);
+    }
   };
 
   const handleOpenExcelImport = (target: RubricCategory = 'students') => {
@@ -586,9 +819,54 @@ export default function App() {
           setCurrentTab('students');
         }
       }
-    } else {
+    } else if (deletingTarget.type === 'teacher') {
       await deleteTeacherFromFirestore(deletingTarget.id, schoolProfile.id);
       setTeachers((prev) => prev.filter((tc) => tc.id !== deletingTarget.id));
+    } else if (deletingTarget.type === 'payment') {
+      if (deletingTarget.studentId) {
+        const targetStud = students.find((s) => s.id === deletingTarget.studentId);
+        if (targetStud) {
+          const nextTxs = targetStud.transactions.filter((tx) => tx.id !== deletingTarget.id);
+          setStudents((prev) =>
+            prev.map((s) => (s.id === targetStud.id ? { ...s, transactions: nextTxs } : s))
+          );
+          setSelectedStudent((prev) =>
+            prev?.id === targetStud.id ? { ...prev, transactions: nextTxs } : prev
+          );
+          await updateStudentTransactionsInFirestore(targetStud.id, nextTxs, schoolProfile.id);
+        }
+      } else {
+        for (const stud of students) {
+          if (stud.transactions.some((tx) => tx.id === deletingTarget.id)) {
+            const nextTxs = stud.transactions.filter((tx) => tx.id !== deletingTarget.id);
+            setStudents((prev) =>
+              prev.map((s) => (s.id === stud.id ? { ...s, transactions: nextTxs } : s))
+            );
+            setSelectedStudent((prev) =>
+              prev?.id === stud.id ? { ...prev, transactions: nextTxs } : prev
+            );
+            await updateStudentTransactionsInFirestore(stud.id, nextTxs, schoolProfile.id);
+          }
+        }
+      }
+
+      if (receipts.some((r) => r.id === deletingTarget.id)) {
+        await deleteReceiptFromFirestore(deletingTarget.id, schoolProfile.id);
+        setReceipts((prev) => prev.filter((r) => r.id !== deletingTarget.id));
+      }
+    } else if (deletingTarget.type === 'expense') {
+      await deleteExpenseFromFirestore(deletingTarget.id, schoolProfile.id);
+      setExpenses((prev) => prev.filter((e) => e.id !== deletingTarget.id));
+    } else if (deletingTarget.type === 'exam') {
+      await deleteExamFromFirestore(deletingTarget.id, schoolProfile.id);
+      const orphanGrades = grades.filter((g) => g.examId === deletingTarget.id && g.id);
+      for (const og of orphanGrades) {
+        if (og.id) {
+          await deleteGradeFromFirestore(og.id, schoolProfile.id);
+        }
+      }
+      setExams((prev) => prev.filter((ex) => ex.id !== deletingTarget.id));
+      setGrades((prev) => prev.filter((g) => g.examId !== deletingTarget.id));
     }
     setDeletingTarget(null);
   };
@@ -640,6 +918,14 @@ export default function App() {
     );
   }
 
+  const selectedStudentMainTeacher = selectedStudent
+    ? teachers.find((tc) =>
+        (tc.classGroups || []).some(
+          (cg) => cg.toLowerCase() === (selectedStudent.classGroup || '').toLowerCase()
+        )
+      )?.fullName
+    : undefined;
+
   // 5. Authenticated Multi-Tenant SaaS Workspace
   return (
     <div
@@ -675,6 +961,7 @@ export default function App() {
             t={t}
             currentLang={currentLang}
             students={students}
+            receipts={receipts}
             onQuickAction={handleQuickAction}
             onNavigateToStudents={() => setCurrentTab('students')}
             onNavigateToFinance={() => setCurrentTab('finance')}
@@ -707,6 +994,8 @@ export default function App() {
             t={t}
             currentLang={currentLang}
             student={selectedStudent}
+            academicYear={schoolProfile.academicYear}
+            mainTeacherName={selectedStudentMainTeacher}
             onBack={() => setCurrentTab('students')}
             onEditStudent={(st) => setEditingStudent(st)}
             onDeleteStudent={(st) =>
@@ -714,6 +1003,15 @@ export default function App() {
             }
             onGenerateReportCard={() => setIsReportCardOpen(true)}
             onAddTransaction={() => setIsAddPaymentOpen(true)}
+            onEditTransaction={(stud, tx) => setEditingStudentTx({ student: stud, tx })}
+            onDeleteTransaction={(stud, tx) =>
+              setDeletingTarget({
+                type: 'payment',
+                id: tx.id,
+                name: `${stud.fullName} — ${tx.amount.toLocaleString()} ${tx.currency || '€'}`,
+                studentId: stud.id,
+              })
+            }
           />
         )}
 
@@ -737,20 +1035,47 @@ export default function App() {
             t={t}
             currentLang={currentLang}
             students={students}
+            exams={exams}
+            grades={grades}
+            onCreateExam={handleCreateExam}
+            onDeleteExam={(ex) =>
+              setDeletingTarget({ type: 'exam', id: ex.id, name: ex.title })
+            }
+            onSaveExamGrades={handleSaveExamGrades}
             onUpdateStudentAverage={handleUpdateStudentAverage}
             onOpenExcelImport={() => handleOpenExcelImport('exams')}
           />
         )}
 
-        {currentTab === 'reports' && <ReportsView t={t} students={students} />}
+        {currentTab === 'reports' && (
+          <ReportsView t={t} students={students} receipts={receipts} expenses={expenses} />
+        )}
 
         {currentTab === 'finance' && (
           <FinanceView
             t={t}
             currentLang={currentLang}
             receipts={receipts}
+            expenses={expenses}
             onGeneratePdfReceipt={handleOpenReceiptPrint}
             onAddPayment={() => setIsAddPaymentOpen(true)}
+            onEditReceipt={(rc) => setEditingReceipt(rc)}
+            onDeleteReceipt={(rc) =>
+              setDeletingTarget({
+                type: 'payment',
+                id: rc.id,
+                name: `${rc.studentName} — ${rc.amount.toLocaleString()} ${rc.currency || '€'}`,
+              })
+            }
+            onAddExpense={handleAddExpense}
+            onEditExpense={(exp) => setEditingExpense(exp)}
+            onDeleteExpense={(exp) =>
+              setDeletingTarget({
+                type: 'expense',
+                id: exp.id,
+                name: `${exp.description} — ${exp.amount.toLocaleString()} ${exp.currency || '€'}`,
+              })
+            }
             onOpenExcelImport={() => handleOpenExcelImport('finance')}
           />
         )}
@@ -765,21 +1090,21 @@ export default function App() {
               </div>
             </div>
 
-            {/* Language Switcher Card (4 Languages: IT, AR, FR, EN) */}
+            {/* Language Switcher Card (4 Languages: IT, FR, EN, AR) */}
             <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-100 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <span className="material-symbols-outlined text-[#00288e]">translate</span>
-                  Lingua / Language / Langue / اللغة
+                  Lingua / Français / English / اللغة
                 </span>
                 <span className="text-xs font-bold text-[#00288e] uppercase">
                   {currentLang === 'it'
                     ? '🇮🇹 Italiano'
-                    : currentLang === 'ar'
-                    ? '🇸🇦 العربية'
+                    : currentLang === 'fr'
+                    ? '🇫🇷 Français'
                     : currentLang === 'en'
                     ? '🇬🇧 English'
-                    : '🇫🇷 Français'}
+                    : '🇸🇦 العربية'}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
@@ -792,16 +1117,6 @@ export default function App() {
                   }`}
                 >
                   🇮🇹 Italiano
-                </button>
-                <button
-                  onClick={() => handleLanguageChange('ar')}
-                  className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all ${
-                    currentLang === 'ar'
-                      ? 'bg-[#00288e] text-white border-[#00288e]'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  🇸🇦 العربية
                 </button>
                 <button
                   onClick={() => handleLanguageChange('fr')}
@@ -823,6 +1138,16 @@ export default function App() {
                 >
                   🇬🇧 English
                 </button>
+                <button
+                  onClick={() => handleLanguageChange('ar')}
+                  className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all ${
+                    currentLang === 'ar'
+                      ? 'bg-[#00288e] text-white border-[#00288e]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  🇸🇦 العربية
+                </button>
               </div>
             </div>
 
@@ -834,6 +1159,34 @@ export default function App() {
               onSaveProfile={handleSaveSchoolProfile}
               onLogout={handleLogout}
             />
+
+            {/* Quick Navigation Modules (Mobile & Desktop) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setCurrentTab('teachers')}
+                className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/60 hover:border-[#00288e]/30 flex items-center gap-3 transition-colors text-left rtl:text-right"
+              >
+                <span className="material-symbols-outlined text-[#00288e]">co_present</span>
+                <span className="text-xs font-bold text-slate-900">{t.teachersTab}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentTab('exams')}
+                className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/60 hover:border-[#00288e]/30 flex items-center gap-3 transition-colors text-left rtl:text-right"
+              >
+                <span className="material-symbols-outlined text-[#00288e]">menu_book</span>
+                <span className="text-xs font-bold text-slate-900">{t.examsTab}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentTab('reports')}
+                className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/60 hover:border-[#00288e]/30 flex items-center gap-3 transition-colors text-left rtl:text-right"
+              >
+                <span className="material-symbols-outlined text-[#00288e]">bar_chart</span>
+                <span className="text-xs font-bold text-slate-900">{t.reportsTitle}</span>
+              </button>
+            </div>
 
             {/* Quick Administrative Actions */}
             <div className="space-y-3 pt-2">
@@ -944,6 +1297,54 @@ export default function App() {
         }
       />
 
+      <EditPaymentModal
+        t={t}
+        isOpen={Boolean(editingReceipt)}
+        onClose={() => setEditingReceipt(null)}
+        receipt={editingReceipt}
+        students={students}
+        onSubmit={handleUpdateReceiptSubmit}
+        onRequestDelete={(rc) =>
+          setDeletingTarget({
+            type: 'payment',
+            id: rc.id,
+            name: `${rc.studentName} — ${rc.amount.toLocaleString()} ${rc.currency || '€'}`,
+          })
+        }
+      />
+
+      <EditStudentTransactionModal
+        t={t}
+        isOpen={Boolean(editingStudentTx)}
+        onClose={() => setEditingStudentTx(null)}
+        transaction={editingStudentTx?.tx || null}
+        onSubmit={handleUpdateStudentTransactionSubmit}
+        onRequestDelete={(tx) => {
+          if (!editingStudentTx) return;
+          setDeletingTarget({
+            type: 'payment',
+            id: tx.id,
+            name: `${editingStudentTx.student.fullName} — ${tx.amount.toLocaleString()} ${tx.currency || '€'}`,
+            studentId: editingStudentTx.student.id,
+          });
+        }}
+      />
+
+      <EditExpenseModal
+        t={t}
+        isOpen={Boolean(editingExpense)}
+        onClose={() => setEditingExpense(null)}
+        expense={editingExpense}
+        onSubmit={handleUpdateExpenseSubmit}
+        onRequestDelete={(exp) =>
+          setDeletingTarget({
+            type: 'expense',
+            id: exp.id,
+            name: `${exp.description} — ${exp.amount.toLocaleString()} ${exp.currency || '€'}`,
+          })
+        }
+      />
+
       <ConfirmDeleteModal
         t={t}
         isOpen={Boolean(deletingTarget)}
@@ -958,6 +1359,7 @@ export default function App() {
         isOpen={isAttendanceOpen}
         onClose={() => setIsAttendanceOpen(false)}
         students={students}
+        onSaveAttendance={handleSaveAttendance}
       />
 
       <AddPaymentModal
@@ -965,6 +1367,7 @@ export default function App() {
         isOpen={isAddPaymentOpen}
         onClose={() => setIsAddPaymentOpen(false)}
         students={students}
+        initialStudentId={currentTab === 'student-detail' ? selectedStudent?.id : undefined}
         onPaymentAdded={handleAddPaymentAdded}
       />
 
@@ -990,6 +1393,7 @@ export default function App() {
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
         notifications={notifications}
+        onMarkAllRead={handleMarkAllNotificationsRead}
       />
 
       <PrintableReportCardModal
@@ -999,6 +1403,7 @@ export default function App() {
         isOpen={isReportCardOpen}
         onClose={() => setIsReportCardOpen(false)}
         student={selectedStudent}
+        mainTeacherName={selectedStudentMainTeacher}
       />
 
       <ExcelImportModal

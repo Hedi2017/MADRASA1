@@ -58,6 +58,17 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
     });
   }, [students, selectedClassFilter, selectedStatusFilter, searchQuery]);
 
+  const avgAttendance = useMemo(() => {
+    if (students.length === 0) return '0.0';
+    const total = students.reduce((acc, s) => acc + (s.attendanceRate || 0), 0);
+    return (total / students.length).toFixed(1);
+  }, [students]);
+
+  const activeStudentsCount = useMemo(
+    () => students.filter((s) => s.status === 'ACTIVE').length,
+    [students]
+  );
+
   const hasActiveFilters = selectedClassFilter !== 'all' || selectedStatusFilter !== 'all' || searchQuery !== '';
 
   const handleResetFilters = () => {
@@ -185,7 +196,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             </div>
             <div className="text-right rtl:text-left">
               <p className="text-teal-700 text-xs font-bold bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200">
-                +12
+                {activeStudentsCount} {t.active}
               </p>
             </div>
           </div>
@@ -197,7 +208,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
         <div className="md:col-span-4 bg-[#1e40af] rounded-xl p-5 shadow-md text-white flex items-center justify-between">
           <div>
             <p className="text-xs opacity-80 mb-1 font-medium">{t.presenceRateGlobal}</p>
-            <h3 className="text-3xl font-bold">94.2%</h3>
+            <h3 className="text-3xl font-bold">{avgAttendance}%</h3>
           </div>
           <span className="material-symbols-outlined text-4xl opacity-60">trending_up</span>
         </div>

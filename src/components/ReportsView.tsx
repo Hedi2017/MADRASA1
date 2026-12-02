@@ -1,14 +1,20 @@
 import React from 'react';
-import { Student } from '../types';
+import { Student, FinancialReceipt, PaymentTransaction } from '../types';
 import { Translations } from '../i18n/translations';
-import { INITIAL_LEDGER } from '../data/mockData';
 
 interface ReportsViewProps {
   t: Translations;
   students: Student[];
+  receipts?: FinancialReceipt[];
+  expenses?: PaymentTransaction[];
 }
 
-export const ReportsView: React.FC<ReportsViewProps> = ({ t, students }) => {
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  t,
+  students,
+  receipts = [],
+  expenses = [],
+}) => {
   // Compute Stats Dynamically from current state
   const totalStudents = students.length;
   const activeStudents = students.filter((s) => s.status === 'ACTIVE').length;
@@ -34,21 +40,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ t, students }) => {
   // Average attendance rate
   const avgAttendance = students.length > 0
     ? Math.round(students.reduce((acc, s) => acc + s.attendanceRate, 0) / students.length)
-    : 95;
+    : 0;
 
   // Financial aggregates
-  // 1. Student Revenues (PAID transactions)
-  let totalRevenues = 0;
-  students.forEach((s) => {
-    s.transactions.forEach((tx) => {
-      if (tx.status === 'PAID') {
-        totalRevenues += tx.amount;
-      }
-    });
-  });
+  const mainCurrency = receipts[0]?.currency || expenses[0]?.currency || '€';
 
-  // 2. Ledger Expenses
-  const totalExpenses = INITIAL_LEDGER.reduce((sum, tx) => sum + tx.amount, 0);
+  // 1. Revenues from receipts (avoid double counting; fallback to student PAID transactions if receipts empty)
+  let totalRevenues = receipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  if (receipts.length === 0) {
+    students.forEach((s) => {
+      s.transactions.forEach((tx) => {
+        if (tx.status === 'PAID') {
+          totalRevenues += Number(tx.amount) || 0;
+        }
+      });
+    });
+  }
+
+  // 2. Live School Expenses
+  const totalExpenses = expenses.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
 
   const netBalance = totalRevenues - totalExpenses;
 
@@ -109,7 +119,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ t, students }) => {
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t.ledgerRevenues}</p>
-            <p className="text-2xl font-black text-emerald-600 mt-1">+{totalRevenues} €</p>
+            <p className="text-2xl font-black text-emerald-600 mt-1">+{totalRevenues.toLocaleString()} {mainCurrency}</p>
             <p className="text-[11px] text-slate-500 mt-1">
               {t.collectedTuitionSub}
             </p>
@@ -123,7 +133,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ t, students }) => {
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{t.ledgerExpenses}</p>
-            <p className="text-2xl font-black text-red-600 mt-1">-{totalExpenses} €</p>
+            <p className="text-2xl font-black text-red-600 mt-1">-{totalExpenses.toLocaleString()} {mainCurrency}</p>
             <p className="text-[11px] text-slate-500 mt-1">
               {t.operatingExpensesSub}
             </p>
@@ -252,7 +262,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ t, students }) => {
           <div className="px-4 py-2 bg-slate-50 border border-slate-100 rounded-xl">
             <span className="text-xs text-slate-400 block font-medium">{t.netBalanceLabel}</span>
             <span className={`text-lg font-black ${netBalance >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-              {netBalance >= 0 ? '+' : ''}{netBalance} €
+              {netBalance >= 0 ? '+' : ''}{netBalance.toLocaleString()} {mainCurrency}
             </span>
           </div>
         </div>
@@ -314,7 +324,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ t, students }) => {
                 <span className={`font-bold ${netBalance >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                   {netBalance >= 0 ? t.insightBalancePositive : t.insightBalanceDeficit}
                 </span>{' '}
-                ({netBalance} €). {t.insightBalance2}
+                ({netBalance.toLocaleString()} {mainCurrency}). {t.insightBalance2}
               </li>
             </ul>
           </div>

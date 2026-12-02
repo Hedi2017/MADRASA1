@@ -136,9 +136,89 @@ const DATE_LABEL_MAP: Record<string, Record<Language, string>> = {
   "à l'instant": { it: 'Adesso', ar: 'الآن', fr: "À l'instant", en: 'Just now' },
 };
 
+const MONTHS_BY_LANG: Record<Language, string[]> = {
+  it: ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'],
+  fr: ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
+};
+
+const MONTH_INDEX_LOOKUP: Record<string, number> = {
+  janvier: 0, jan: 0, january: 0, gennaio: 0, gen: 0,
+  février: 1, fevrier: 1, fév: 1, fev: 1, february: 1, feb: 1, febbraio: 1,
+  mars: 2, mar: 2, march: 2, marzo: 2,
+  avril: 3, avr: 3, april: 3, apr: 3, aprile: 3,
+  mai: 4, may: 4, maggio: 4, mag: 4,
+  juin: 5, june: 5, jun: 5, giugno: 5, giu: 5,
+  juillet: 6, juil: 6, july: 6, jul: 6, luglio: 6, lug: 6,
+  août: 7, aout: 7, august: 7, aug: 7, agosto: 7, ago: 7,
+  septembre: 8, sept: 8, sep: 8, september: 8, settembre: 8, set: 8,
+  octobre: 9, oct: 9, october: 9, ottobre: 9, ott: 9,
+  novembre: 10, nov: 10, november: 10,
+  décembre: 11, decembre: 11, déc: 11, dec: 11, december: 11, dicembre: 11, dic: 11,
+};
+
 export function localizeDateLabel(label: string, lang: Language): string {
-  const key = (label || '').trim().toLowerCase();
-  return DATE_LABEL_MAP[key]?.[lang] || label;
+  const trimmed = (label || '').trim();
+  if (!trimmed) return label;
+  const key = trimmed.toLowerCase();
+  if (DATE_LABEL_MAP[key]?.[lang]) {
+    return DATE_LABEL_MAP[key][lang];
+  }
+
+  // Match "DD Month YYYY" (e.g., "12 Mai 2024")
+  const textDateMatch = trimmed.match(/^(\d{1,2})\s+([^\d\s]+)\s+(\d{4})$/);
+  if (textDateMatch) {
+    const [, day, monthWord, year] = textDateMatch;
+    const monthIdx = MONTH_INDEX_LOOKUP[monthWord.toLowerCase()];
+    if (monthIdx !== undefined) {
+      return `${day} ${MONTHS_BY_LANG[lang][monthIdx]} ${year}`;
+    }
+  }
+
+  // Match "YYYY-MM-DD"
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const [, year, monthStr, day] = isoMatch;
+    const monthIdx = parseInt(monthStr, 10) - 1;
+    if (monthIdx >= 0 && monthIdx < 12) {
+      return `${day} ${MONTHS_BY_LANG[lang][monthIdx]} ${year}`;
+    }
+  }
+
+  return label;
+}
+
+const GRADE_REMARK_MAP: Record<string, Record<Language, string>> = {
+  'très bonne récitation, des efforts constants en tajwid.': {
+    it: 'Ottima recitazione, impegno costante nel Tajwid.',
+    fr: 'Très bonne récitation, des efforts constants en Tajwid.',
+    en: 'Very good recitation, consistent effort in Tajwid.',
+    ar: 'تلاوة ممتازة واجتهاد مستمر في التجويد.',
+  },
+  'bonne prononciation et respect du rythme.': {
+    it: 'Buona pronuncia e rispetto del ritmo.',
+    fr: 'Bonne prononciation et respect du rythme.',
+    en: 'Good pronunciation and steady pace.',
+    ar: 'نطق جيد والتزام بإيقاع التلاوة.',
+  },
+  'excellente grammaire.': {
+    it: 'Grammatica eccellente.',
+    fr: 'Excellente grammaire.',
+    en: 'Excellent grammar.',
+    ar: 'قواعد نحوية ممتازة.',
+  },
+  'très bien, continuez ainsi.': {
+    it: 'Molto bene, continua così.',
+    fr: 'Très bien, continuez ainsi.',
+    en: 'Very good, keep it up.',
+    ar: 'جيد جداً، استمر على هذا المنوال.',
+  },
+};
+
+export function localizeGradeRemark(remark: string, lang: Language): string {
+  const key = (remark || '').trim().toLowerCase();
+  return GRADE_REMARK_MAP[key]?.[lang] || remark;
 }
 
 const SEEDED_NOTIFS: Record<string, Record<Language, { title: string; message: string; timeAgo: string }>> = {

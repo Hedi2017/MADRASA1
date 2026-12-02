@@ -55,7 +55,7 @@ export const SchoolSettingsPanel: React.FC<SchoolSettingsPanelProps> = ({
       const compressed = await compressSchoolLogoFile(file);
       setSchoolLogoUrl(compressed);
     } catch (err) {
-      setErrorMsg((err as Error).message || 'Could not process logo image.');
+      setErrorMsg((err as Error).message || t.imageProcessError);
     }
   };
 
@@ -79,7 +79,7 @@ export const SchoolSettingsPanel: React.FC<SchoolSettingsPanelProps> = ({
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 3000);
     } catch (err) {
-      setErrorMsg((err as Error).message || 'Failed to update school settings.');
+      setErrorMsg((err as Error).message || t.saveError);
     } finally {
       setIsSaving(false);
     }
@@ -164,12 +164,12 @@ export const SchoolSettingsPanel: React.FC<SchoolSettingsPanelProps> = ({
             <div className="flex items-center gap-3">
               <SchoolLogoAvatar
                 logoUrl={schoolLogoUrl}
-                schoolName={schoolName || 'School'}
+                schoolName={schoolName || t.schoolNameFallback}
                 size="md"
               />
               <div>
                 <h4 className="text-sm font-extrabold text-[#00288e] uppercase tracking-tight">
-                  {schoolName || 'School Name'}
+                  {schoolName || t.schoolNameFallback}
                 </h4>
                 <p className="text-[11px] text-slate-500 font-medium">{schoolSubtitle}</p>
                 {schoolAddress && (
@@ -312,7 +312,7 @@ export const SchoolSettingsPanel: React.FC<SchoolSettingsPanelProps> = ({
             </p>
           </div>
           <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
-            {isPasswordProvider ? 'Email' : 'Google'}
+            {isPasswordProvider ? t.emailLabel : 'Google'}
           </span>
         </div>
 
