@@ -211,17 +211,17 @@ export const Navigation: React.FC<NavigationProps> = ({
           </button>
         </div>
 
-        <div className="mt-auto">
-          <button
-            onClick={() => {
-              if (onLogout) onLogout();
-            }}
-            className="w-10 h-10 flex items-center justify-center rounded-full bg-red-100 text-red-700 hover:bg-red-600 hover:text-white transition-all active:scale-95"
-            title={t.logout}
-          >
-            <span className="material-symbols-outlined text-lg">logout</span>
-          </button>
-        </div>
+        {onLogout && (
+          <div className="mt-auto">
+            <button
+              onClick={onLogout}
+              className="w-10 h-10 flex items-center justify-center rounded-full bg-red-100 text-red-700 hover:bg-red-600 hover:text-white transition-all active:scale-95"
+              title={t.logout}
+            >
+              <span className="material-symbols-outlined text-lg">logout</span>
+            </button>
+          </div>
+        )}
       </aside>
     </>
   );

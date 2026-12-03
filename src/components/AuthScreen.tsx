@@ -1,23 +1,12 @@
 import React, { useState } from 'react';
-import {
-  User,
-  signInWithPopup,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
-  sendEmailVerification,
-  updateProfile,
-  signOut,
-  reload,
-} from 'firebase/auth';
-import { auth, googleProvider, getAuthActionCodeSettings } from '../firebase';
+import { AppUser, supabase, supabaseUrl, supabaseAnonKey, getAuthRedirectUrl } from '../supabase';
 import { Language, Translations } from '../i18n/translations';
 
 interface AuthScreenProps {
   t: Translations;
   currentLang: Language;
   onLanguageChange: (lang: Language) => void;
-  unverifiedUser: User | null;
+  unverifiedUser: AppUser | null;
   onVerifiedRefresh: () => void;
 }
 
@@ -38,40 +27,33 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [schoolName, setSchoolName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [showProviderHint, setShowProviderHint] = useState(false);
-  const [showDomainHint, setShowDomainHint] = useState(false);
+  const [iframeOAuthUrl, setIframeOAuthUrl] = useState<string | null>(null);
+
+  const activeUnverifiedEmail = unverifiedUser?.email || pendingVerifyEmail;
 
   const mapAuthError = (err: unknown): string => {
-    const code = (err as { code?: string })?.code || '';
-    const message = (err as { message?: string })?.message || t.authGenericError;
-    if (code === 'auth/operation-not-allowed') {
+    const rawMsg =
+      err && typeof err === 'object' && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : String(err || t.authGenericError);
+    const lower = rawMsg.toLowerCase();
+
+    if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
       setShowProviderHint(true);
-      return t.authEmailProviderHint;
-    }
-    if (code === 'auth/unauthorized-domain') {
-      setShowDomainHint(true);
-      const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
       return currentLang === 'fr'
-        ? `Ce domaine (${currentHost}) n'est pas encore autorisé dans Firebase Authentication.`
+        ? "Le fournisseur Google n'est pas encore activé dans Supabase Authentication."
         : currentLang === 'it'
-        ? `Questo dominio (${currentHost}) non è ancora autorizzato in Firebase Authentication.`
+        ? 'Il provider Google non è ancora abilitato in Supabase Authentication.'
         : currentLang === 'ar'
-        ? `هذا النطاق (${currentHost}) غير مصرح به بعد في Firebase Authentication.`
-        : `This domain (${currentHost}) is not authorized in Firebase Authentication yet.`;
+        ? 'تسجيل الدخول عبر Google غير مفعل بعد في إعدادات Supabase Authentication.'
+        : 'Google provider is not enabled in Supabase Authentication yet.';
     }
-    if (code === 'auth/popup-blocked') {
-      return currentLang === 'fr'
-        ? "La fenêtre Google a été bloquée par le navigateur. Autorisez les pop-ups ou utilisez l'e-mail."
-        : currentLang === 'it'
-        ? 'La finestra Google è stata bloccata dal browser. Consenti i pop-up o usa la tua e-mail.'
-        : currentLang === 'ar'
-        ? 'تم حظر نافذة Google من المتصفح. اسمح بالنوافذ المنبثقة أو استخدم البريد الإلكتروني.'
-        : 'Google sign-in popup was blocked by your browser. Allow pop-ups or use email sign-in.';
-    }
-    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    if (lower.includes('invalid login credentials')) {
       return currentLang === 'fr'
         ? 'E-mail ou mot de passe incorrect.'
         : currentLang === 'it'
@@ -80,7 +62,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'
         : 'Invalid email or password.';
     }
-    if (code === 'auth/email-already-in-use') {
+    if (lower.includes('email not confirmed')) {
+      return currentLang === 'fr'
+        ? "Votre e-mail n'est pas encore confirmé. Vérifiez votre boîte de réception."
+        : currentLang === 'it'
+        ? "La tua e-mail non è ancora confermata. Controlla la tua casella di posta."
+        : currentLang === 'ar'
+        ? 'لم يتم تأكيد بريدك الإلكتروني بعد. يرجى فحص صندوق الوارد.'
+        : 'Your email is not confirmed yet. Please check your inbox.';
+    }
+    if (lower.includes('already registered') || lower.includes('already exists')) {
       return currentLang === 'fr'
         ? 'Un compte existe déjà avec cet e-mail.'
         : currentLang === 'it'
@@ -89,7 +80,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         ? 'يوجد حساب مسجل بهذا البريد بالفعل.'
         : 'An account already exists with this email.';
     }
-    if (code === 'auth/weak-password') {
+    if (lower.includes('at least 6 characters') || lower.includes('password should be')) {
       return currentLang === 'fr'
         ? 'Le mot de passe doit contenir au moins 6 caractères.'
         : currentLang === 'it'
@@ -98,29 +89,70 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         ? 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'
         : 'Password must be at least 6 characters.';
     }
-    if (code === 'auth/popup-closed-by-user') {
-      return currentLang === 'fr'
-        ? 'Fenêtre Google fermée avant la fin de la connexion.'
-        : currentLang === 'it'
-        ? 'Finestra Google chiusa prima del completamento.'
-        : currentLang === 'ar'
-        ? 'تم إغلاق نافذة Google قبل إتمام تسجيل الدخول.'
-        : 'Google sign-in popup was closed before completing.';
-    }
-    return message;
+    return rawMsg || t.authGenericError;
   };
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
     setShowProviderHint(false);
-    setShowDomainHint(false);
+    setIframeOAuthUrl(null);
     setIsLoading(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      // Check Supabase Auth settings first so we don't redirect into a raw JSON 400 page
+      try {
+        const settingsRes = await fetch(`${supabaseUrl}/auth/v1/settings`, {
+          headers: { apikey: supabaseAnonKey },
+        });
+        if (settingsRes.ok) {
+          const settings = (await settingsRes.json()) as {
+            external?: Record<string, boolean>;
+          };
+          if (settings.external && settings.external.google === false) {
+            setShowProviderHint(true);
+            setErrorMsg(
+              currentLang === 'fr'
+                ? "La connexion Google n'est pas encore activée dans votre projet Supabase. Activez le provider Google ou connectez-vous avec votre e-mail ci-dessous."
+                : currentLang === 'it'
+                ? 'Il login con Google non è ancora abilitato nel progetto Supabase. Attiva il provider Google o accedi con la tua e-mail qui sotto.'
+                : currentLang === 'ar'
+                ? 'تسجيل الدخول عبر Google غير مفعل بعد في مشروع Supabase. قم بتفعيله أو سجّل الدخول بالبريد الإلكتروني أدناه.'
+                : 'Google sign-in is not enabled in your Supabase project yet. Enable the Google provider or sign in with email below.'
+            );
+            setIsLoading(false);
+            return;
+          }
+        }
+      } catch {
+        // Proceed to signInWithOAuth if preflight check fails due to network/CORS
+      }
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: getAuthRedirectUrl(),
+          skipBrowserRedirect: true,
+          queryParams: {
+            prompt: 'select_account',
+          },
+        },
+      });
+      if (error) throw error;
+      if (!data?.url) {
+        throw new Error('Missing OAuth redirect URL');
+      }
+
+      const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+      if (inIframe) {
+        // Google blocks framing accounts.google.com inside iframes; offer direct new-tab link
+        setIframeOAuthUrl(data.url);
+        setIsLoading(false);
+        return;
+      }
+
+      window.location.assign(data.url);
     } catch (err) {
       setErrorMsg(mapAuthError(err));
-    } finally {
       setIsLoading(false);
     }
   };
@@ -130,13 +162,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     setShowProviderHint(false);
-    setShowDomainHint(false);
 
     if (mode === 'reset') {
       if (!email.trim()) return;
       setIsLoading(true);
       try {
-        await sendPasswordResetEmail(auth, email.trim(), getAuthActionCodeSettings());
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: getAuthRedirectUrl(),
+        });
+        if (error) throw error;
         setSuccessMsg(t.authResetSent);
       } catch (err) {
         setErrorMsg(mapAuthError(err));
@@ -161,15 +195,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       }
       setIsLoading(true);
       try {
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        if (fullName.trim()) {
-          await updateProfile(cred.user, { displayName: fullName.trim() });
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            emailRedirectTo: getAuthRedirectUrl(),
+            data: {
+              full_name: fullName.trim() || undefined,
+              pending_school_name: schoolName.trim() || undefined,
+            },
+          },
+        });
+        if (error) throw error;
+
+        if (data.user && schoolName.trim()) {
+          localStorage.setItem(`pending_school_${data.user.id}`, schoolName.trim());
         }
-        if (schoolName.trim()) {
-          localStorage.setItem(`pending_school_${cred.user.uid}`, schoolName.trim());
+
+        // If Supabase requires email confirmation, session is null until verified
+        if (!data.session) {
+          setPendingVerifyEmail(email.trim());
+          setSuccessMsg(t.authVerifySent);
         }
-        await sendEmailVerification(cred.user, getAuthActionCodeSettings());
-        setSuccessMsg(t.authVerifySent);
       } catch (err) {
         setErrorMsg(mapAuthError(err));
       } finally {
@@ -181,7 +228,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     // mode === 'signin'
     setIsLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) throw error;
     } catch (err) {
       setErrorMsg(mapAuthError(err));
     } finally {
@@ -190,12 +241,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   const handleResendVerification = async () => {
-    if (!unverifiedUser) return;
+    if (!activeUnverifiedEmail) return;
     setErrorMsg(null);
     setSuccessMsg(null);
     setIsLoading(true);
     try {
-      await sendEmailVerification(unverifiedUser, getAuthActionCodeSettings());
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: activeUnverifiedEmail,
+        options: {
+          emailRedirectTo: getAuthRedirectUrl(),
+        },
+      });
+      if (error) throw error;
       setSuccessMsg(t.authVerifySent);
     } catch (err) {
       setErrorMsg(mapAuthError(err));
@@ -205,14 +263,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   const handleCheckVerification = async () => {
-    if (!unverifiedUser) return;
     setErrorMsg(null);
     setIsLoading(true);
     try {
-      await reload(unverifiedUser);
-      await unverifiedUser.getIdToken(true);
-      onVerifiedRefresh();
-      if (!auth.currentUser?.emailVerified) {
+      const { data, error } = await supabase.auth.getUser();
+      if (error && !pendingVerifyEmail) throw error;
+      if (data?.user && (data.user.email_confirmed_at || data.user.confirmed_at)) {
+        setPendingVerifyEmail(null);
+        onVerifiedRefresh();
+      } else if (pendingVerifyEmail && password) {
+        const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+          email: pendingVerifyEmail,
+          password,
+        });
+        if (!signInErr && signInData.session) {
+          setPendingVerifyEmail(null);
+          onVerifiedRefresh();
+          return;
+        }
+        setErrorMsg(
+          currentLang === 'fr'
+            ? "L'e-mail n'est pas encore vérifié. Cliquez sur le lien reçu dans votre boîte mail."
+            : currentLang === 'it'
+            ? "L'e-mail non è ancora verificata. Clicca sul link ricevuto nella tua casella."
+            : currentLang === 'ar'
+            ? 'لم يتم تأكيد البريد بعد. يرجى الضغط على الرابط المرسل إلى بريدك.'
+            : 'Email is not verified yet. Please click the confirmation link in your inbox.'
+        );
+      } else {
         setErrorMsg(
           currentLang === 'fr'
             ? "L'e-mail n'est pas encore vérifié. Cliquez sur le lien reçu dans votre boîte mail."
@@ -231,7 +309,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   const handleSignOutUnverified = async () => {
-    await signOut(auth);
+    await supabase.auth.signOut();
+    setPendingVerifyEmail(null);
     setErrorMsg(null);
     setSuccessMsg(null);
   };
@@ -274,7 +353,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
       {/* Main Auth Card */}
       <div className="max-w-md w-full mx-auto my-8 bg-white rounded-3xl shadow-xl border border-slate-200/90 p-6 md:p-8 space-y-6">
-        {unverifiedUser ? (
+        {activeUnverifiedEmail ? (
           <div className="space-y-5 text-center">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
               <span className="material-symbols-outlined text-3xl">mark_email_unread</span>
@@ -282,7 +361,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="space-y-1.5">
               <h1 className="text-xl font-extrabold text-slate-900">{t.authVerifyTitle}</h1>
               <p className="text-xs text-slate-500 leading-relaxed">{t.authVerifySub}</p>
-              <p className="text-xs font-bold text-[#00288e] pt-1">{unverifiedUser.email}</p>
+              <p className="text-xs font-bold text-[#00288e] pt-1">{activeUnverifiedEmail}</p>
             </div>
 
             {errorMsg && (
@@ -404,6 +483,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <span>{t.authContinueWithGoogle}</span>
                 </button>
 
+                {iframeOAuthUrl && (
+                  <a
+                    href={iframeOAuthUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-4 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-[#00288e] transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-base">open_in_new</span>
+                    <span>
+                      {currentLang === 'fr'
+                        ? 'Ouvrir Google dans un nouvel onglet'
+                        : currentLang === 'it'
+                        ? 'Apri Google in una nuova scheda'
+                        : currentLang === 'ar'
+                        ? 'افتح تسجيل دخول Google في علامة تبويب جديدة'
+                        : 'Open Google Sign-In in New Tab'}
+                    </span>
+                  </a>
+                )}
+
                 <div className="relative flex items-center py-1">
                   <div className="flex-grow border-t border-slate-200"></div>
                   <span className="shrink mx-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
@@ -419,14 +518,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium space-y-1.5">
                 <p>{errorMsg}</p>
                 {showProviderHint && (
-                  <p className="text-[11px] text-red-600/90">
-                    Firebase Console → Authentication → Sign-in method → Email/Password
-                  </p>
-                )}
-                {showDomainHint && typeof window !== 'undefined' && (
                   <p className="text-[11px] text-red-600/90 leading-relaxed">
-                    Firebase Console → Authentication → Settings → Authorized domains →{' '}
-                    <span className="font-mono font-bold select-all">{window.location.hostname}</span>
+                    <a
+                      href="https://supabase.com/dashboard/project/roeivodmkndmtadabuno/auth/providers"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-bold hover:text-red-800"
+                    >
+                      Supabase Dashboard → Authentication → Providers → Google
+                    </a>{' '}
+                    • Site URL:{' '}
+                    <span className="font-mono font-bold">https://madrasa-manager.netlify.app</span>
                   </p>
                 )}
               </div>

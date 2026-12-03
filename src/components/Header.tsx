@@ -1,5 +1,5 @@
 import React from 'react';
-import { User } from 'firebase/auth';
+import { AppUser } from '../supabase';
 import { SchoolProfile } from '../types';
 import { Language, Translations } from '../i18n/translations';
 import { SchoolLogoAvatar, getSchoolInitials } from '../utils/schoolLogoHelper';
@@ -8,7 +8,7 @@ interface HeaderProps {
   t: Translations;
   currentLang: Language;
   schoolProfile: SchoolProfile;
-  user: User;
+  user: AppUser;
   onLanguageChange: (lang: Language) => void;
   onSearchClick?: () => void;
   onNotificationsClick?: () => void;

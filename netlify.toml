@@ -5,20 +5,13 @@
 [build.environment]
   NODE_VERSION = "22"
 
-# Proxy Firebase Auth helper paths through the Netlify domain
-[[redirects]]
-  from = "/__/auth/*"
-  to = "https://gen-lang-client-0307209207.firebaseapp.com/__/auth/:splat"
-  status = 200
-  force = true
-
-# Single-Page Application fallback for React Router / Vite
+# Single-Page Application fallback for React / Vite
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
 
-# Security & Firebase Google Popup headers
+# Security & OAuth Popup headers
 [[headers]]
   for = "/*"
   [headers.values]
