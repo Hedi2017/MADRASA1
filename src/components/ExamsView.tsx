@@ -91,13 +91,17 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     setIsGrading(true);
 
     // Initialize temporary grades with already entered ones or empty defaults
-    const currentClassStudents = students.filter((s) => s.classGroup === selectedExam.classGroup);
+    const targetClass = selectedExam.classGroup.trim().toLowerCase();
+    const currentClassStudents = students.filter(
+      (s) => (s.classGroup || '').trim().toLowerCase() === targetClass
+    );
     const initialTemp: Record<string, { score: number; remarks: string }> = {};
 
     currentClassStudents.forEach((stud) => {
       const existingGrade = grades.find((g) => g.examId === selectedExam.id && g.studentId === stud.id);
+      const fallbackSubjectScore = stud.subjectGrades?.[selectedExam.subject];
       initialTemp[stud.id] = {
-        score: existingGrade ? existingGrade.score : (stud.subjectGrades?.[selectedExam.subject] || 15),
+        score: existingGrade ? existingGrade.score : (Number.isFinite(fallbackSubjectScore) ? fallbackSubjectScore : 15),
         remarks: existingGrade ? existingGrade.remarks : t.defaultRemarkGood
       };
     });
@@ -120,7 +124,10 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     setIsSavingGrades(true);
 
     try {
-      const classStudents = students.filter((s) => s.classGroup === selectedExam.classGroup);
+      const targetClass = selectedExam.classGroup.trim().toLowerCase();
+      const classStudents = students.filter(
+        (s) => (s.classGroup || '').trim().toLowerCase() === targetClass
+      );
 
       let totalScore = 0;
       let count = 0;
@@ -162,7 +169,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   };
 
   const selectedClassStudents = selectedExam
-    ? students.filter((s) => s.classGroup === selectedExam.classGroup)
+    ? students.filter(
+        (s) => (s.classGroup || '').trim().toLowerCase() === selectedExam.classGroup.trim().toLowerCase()
+      )
     : [];
 
   return (

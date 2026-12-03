@@ -42,6 +42,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [showProviderHint, setShowProviderHint] = useState(false);
+  const [showDomainHint, setShowDomainHint] = useState(false);
 
   const mapAuthError = (err: unknown): string => {
     const code = (err as { code?: string })?.code || '';
@@ -49,6 +50,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     if (code === 'auth/operation-not-allowed') {
       setShowProviderHint(true);
       return t.authEmailProviderHint;
+    }
+    if (code === 'auth/unauthorized-domain') {
+      setShowDomainHint(true);
+      const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+      return currentLang === 'fr'
+        ? `Ce domaine (${currentHost}) n'est pas encore autorisé dans Firebase Authentication.`
+        : currentLang === 'it'
+        ? `Questo dominio (${currentHost}) non è ancora autorizzato in Firebase Authentication.`
+        : currentLang === 'ar'
+        ? `هذا النطاق (${currentHost}) غير مصرح به بعد في Firebase Authentication.`
+        : `This domain (${currentHost}) is not authorized in Firebase Authentication yet.`;
+    }
+    if (code === 'auth/popup-blocked') {
+      return currentLang === 'fr'
+        ? "La fenêtre Google a été bloquée par le navigateur. Autorisez les pop-ups ou utilisez l'e-mail."
+        : currentLang === 'it'
+        ? 'La finestra Google è stata bloccata dal browser. Consenti i pop-up o usa la tua e-mail.'
+        : currentLang === 'ar'
+        ? 'تم حظر نافذة Google من المتصفح. اسمح بالنوافذ المنبثقة أو استخدم البريد الإلكتروني.'
+        : 'Google sign-in popup was blocked by your browser. Allow pop-ups or use email sign-in.';
     }
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
       return currentLang === 'fr'
@@ -93,6 +114,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     setShowProviderHint(false);
+    setShowDomainHint(false);
     setIsLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
@@ -108,6 +130,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
     setShowProviderHint(false);
+    setShowDomainHint(false);
 
     if (mode === 'reset') {
       if (!email.trim()) return;
@@ -393,11 +416,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
             {/* Alerts */}
             {errorMsg && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium space-y-1">
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-medium space-y-1.5">
                 <p>{errorMsg}</p>
                 {showProviderHint && (
                   <p className="text-[11px] text-red-600/90">
                     Firebase Console → Authentication → Sign-in method → Email/Password
+                  </p>
+                )}
+                {showDomainHint && typeof window !== 'undefined' && (
+                  <p className="text-[11px] text-red-600/90 leading-relaxed">
+                    Firebase Console → Authentication → Settings → Authorized domains →{' '}
+                    <span className="font-mono font-bold select-all">{window.location.hostname}</span>
                   </p>
                 )}
               </div>

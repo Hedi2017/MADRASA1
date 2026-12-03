@@ -347,6 +347,7 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
     if (isOpen) {
       setDate(new Date().toISOString().slice(0, 10));
       setDescription(t.tuitionFees);
+      setAmount('150');
       setStatus('CONFIRMED');
       if (initialStudentId && students.some((s) => s.id === initialStudentId)) {
         setSelectedStudentId(initialStudentId);
@@ -497,7 +498,7 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
             >
               <option value="Espèces">{t.cash}</option>
               <option value="Virement">{t.bankTransfer}</option>
-              <option value={t.mobileMoney}>{t.mobileMoney}</option>
+              <option value="Mobile Money">{t.mobileMoney}</option>
               <option value="Chèque">{t.check}</option>
             </select>
           </div>
@@ -537,7 +538,16 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
 }) => {
   const receiptAreaRef = useRef<HTMLDivElement>(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [printNotice, setPrintNotice] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPrintNotice(null);
+      setPdfError(null);
+    }
+  }, [isOpen, receipt?.id]);
 
   if (!isOpen) return null;
 
@@ -550,8 +560,9 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
     currentLang === 'ar' ? 'ar-EG' : currentLang === 'fr' ? 'fr-FR' : currentLang === 'en' ? 'en-GB' : 'it-IT';
 
   const handleDownloadPdf = async () => {
-    if (!receiptAreaRef.current || isDownloadingPdf) return;
+    if (!receiptAreaRef.current || isDownloadingPdf || isPrinting) return;
     setPdfError(null);
+    setPrintNotice(null);
     setIsDownloadingPdf(true);
     try {
       const safeRef = receiptNum.replace(/[^a-zA-Z0-9_\-]+/g, '_');
@@ -563,10 +574,22 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
     }
   };
 
-  const handlePrint = () => {
-    if (!receiptAreaRef.current) return;
+  const handlePrint = async () => {
+    if (!receiptAreaRef.current || isPrinting || isDownloadingPdf) return;
     setPdfError(null);
-    printElementIsolated(receiptAreaRef.current);
+    setPrintNotice(null);
+    setIsPrinting(true);
+    try {
+      const safeRef = receiptNum.replace(/[^a-zA-Z0-9_\-]+/g, '_');
+      const mode = await printElementIsolated(receiptAreaRef.current, `Receipt_${safeRef}_Print.pdf`);
+      if (mode === 'pdf-fallback') {
+        setPrintNotice(t.printFallbackMsg);
+      }
+    } catch {
+      setPdfError(t.pdfErrorMsg);
+    } finally {
+      setIsPrinting(false);
+    }
   };
 
   return (
@@ -678,6 +701,13 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
           </div>
         </div>
 
+        {printNotice && (
+          <div className="mx-6 mb-2 p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-[#00288e] font-semibold flex items-center gap-2">
+            <span className="material-symbols-outlined text-base shrink-0">info</span>
+            <span>{printNotice}</span>
+          </div>
+        )}
+
         {pdfError && (
           <div className="mx-6 mb-2 p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold">
             {pdfError}
@@ -696,15 +726,18 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
           <button
             type="button"
             onClick={handlePrint}
-            className="flex-1 py-2.5 px-4 text-xs font-bold text-[#00288e] bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 flex items-center justify-center gap-1.5 transition-colors"
+            disabled={isPrinting || isDownloadingPdf}
+            className="flex-1 py-2.5 px-4 text-xs font-bold text-[#00288e] bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
           >
-            <span className="material-symbols-outlined text-base">print</span>
-            <span>{t.printBtn}</span>
+            <span className="material-symbols-outlined text-base">
+              {isPrinting ? 'hourglass_top' : 'print'}
+            </span>
+            <span>{isPrinting ? t.printingLabel : t.printBtn}</span>
           </button>
           <button
             type="button"
             onClick={handleDownloadPdf}
-            disabled={isDownloadingPdf}
+            disabled={isDownloadingPdf || isPrinting}
             className="flex-1 py-2.5 px-4 text-xs font-bold text-white bg-[#00288e] rounded-xl hover:bg-[#1e40af] flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
           >
             <span className="material-symbols-outlined text-base">
@@ -1768,7 +1801,7 @@ export const EditStudentTransactionModal: React.FC<EditStudentTransactionModalPr
               >
                 <option value="Espèces">{t.cash}</option>
                 <option value="Virement">{t.bankTransfer}</option>
-                <option value={t.mobileMoney}>{t.mobileMoney}</option>
+                <option value="Mobile Money">{t.mobileMoney}</option>
                 <option value="Chèque">{t.check}</option>
               </select>
             </div>

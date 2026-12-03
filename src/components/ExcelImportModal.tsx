@@ -24,10 +24,10 @@ interface ExcelImportModalProps {
   currentLang?: Language;
   isOpen: boolean;
   onClose: () => void;
-  onImportStudents: (students: Student[], associatedReceipts?: FinancialReceipt[]) => void;
-  onImportTeachers: (teachers: Teacher[]) => void;
-  onImportFinance?: (receipts: FinancialReceipt[]) => void;
-  onImportExams?: (examRows: ParsedExamRow[]) => void;
+  onImportStudents: (students: Student[], associatedReceipts?: FinancialReceipt[]) => Promise<void> | void;
+  onImportTeachers: (teachers: Teacher[]) => Promise<void> | void;
+  onImportFinance?: (receipts: FinancialReceipt[]) => Promise<void> | void;
+  onImportExams?: (examRows: ParsedExamRow[]) => Promise<void> | void;
   defaultTarget?: RubricCategory;
 }
 
@@ -65,6 +65,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
   // Status
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [successCount, setSuccessCount] = useState<number>(0);
 
@@ -214,8 +215,11 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   };
 
   // Execution handler: inserts all details and creates transactions
-  const handleExecuteImport = () => {
-    if (!parseResult) return;
+  const handleExecuteImport = async () => {
+    if (!parseResult || isImporting) return;
+    setErrorMessage(null);
+    setIsImporting(true);
+    try {
 
     if (targetRubric === 'students') {
       if (parseResult.students.length === 0) {
@@ -296,7 +300,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         };
       });
 
-      onImportStudents(newStudents, generatedReceipts);
+      await onImportStudents(newStudents, generatedReceipts);
       setSuccessCount(newStudents.length);
       setIsSuccess(true);
       setTimeout(() => {
@@ -322,7 +326,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         };
       });
 
-      onImportTeachers(newTeachers);
+      await onImportTeachers(newTeachers);
       setSuccessCount(newTeachers.length);
       setIsSuccess(true);
       setTimeout(() => {
@@ -350,7 +354,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       });
 
       if (onImportFinance) {
-        onImportFinance(newReceipts);
+        await onImportFinance(newReceipts);
       }
       setSuccessCount(newReceipts.length);
       setIsSuccess(true);
@@ -364,13 +368,18 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       }
 
       if (onImportExams) {
-        onImportExams(parseResult.exams);
+        await onImportExams(parseResult.exams);
       }
       setSuccessCount(parseResult.exams.length);
       setIsSuccess(true);
       setTimeout(() => {
         onClose();
       }, 1400);
+    }
+    } catch (err: any) {
+      setErrorMessage(err?.message || t.saveError);
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -931,10 +940,10 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
             <button
               type="button"
-              disabled={!parseResult || currentCount === 0 || isAiLoading || isSuccess}
+              disabled={!parseResult || currentCount === 0 || isAiLoading || isSuccess || isImporting}
               onClick={handleExecuteImport}
               className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm ${
-                !parseResult || currentCount === 0 || isAiLoading || isSuccess
+                !parseResult || currentCount === 0 || isAiLoading || isSuccess || isImporting
                   ? 'bg-slate-300 cursor-not-allowed text-slate-500'
                   : 'bg-linear-to-r from-[#00288e] to-[#1e40af] hover:from-blue-900 hover:to-[#00288e] active:scale-95'
               }`}

@@ -408,6 +408,8 @@ export interface Translations {
   markAllRead: string;
   deleteExamTooltip: string;
   confirmDeleteExamMsg: string;
+  printingLabel: string;
+  printFallbackMsg: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -810,6 +812,8 @@ export const translations: Record<Language, Translations> = {
     markAllRead: "Segna tutto come letto",
     deleteExamTooltip: "Elimina esame",
     confirmDeleteExamMsg: "Stai per eliminare definitivamente questo esame:",
+    printingLabel: "Stampa in corso...",
+    printFallbackMsg: "La stampa diretta è bloccata dall'anteprima integrata: il PDF pronto per la stampa è stato scaricato automaticamente.",
   },
   ar: {
     appName: "مدرسة مانيجر",
@@ -1210,6 +1214,8 @@ export const translations: Record<Language, Translations> = {
     markAllRead: "تحديد الكل كمقروء",
     deleteExamTooltip: "حذف الامتحان",
     confirmDeleteExamMsg: "أنت على وشك حذف هذا الامتحان نهائياً:",
+    printingLabel: "جاري التحضير للطباعة...",
+    printFallbackMsg: "الطباعة المباشرة محظورة داخل نافذة المعاينة: تم تحميل ملف PDF الجاهز للطباعة تلقائياً.",
   },
   fr: {
     appName: "MADRASA MANAGER",
@@ -1610,6 +1616,8 @@ export const translations: Record<Language, Translations> = {
     markAllRead: "Tout marquer comme lu",
     deleteExamTooltip: "Supprimer l'examen",
     confirmDeleteExamMsg: "Vous êtes sur le point de supprimer définitivement cet examen :",
+    printingLabel: "Impression en cours...",
+    printFallbackMsg: "L'impression directe est bloquée dans l'aperçu intégré : le PDF prêt à imprimer a été téléchargé automatiquement.",
   },
   en: {
     appName: "MADRASA MANAGER",
@@ -2010,5 +2018,7 @@ export const translations: Record<Language, Translations> = {
     markAllRead: "Mark all as read",
     deleteExamTooltip: "Delete exam",
     confirmDeleteExamMsg: "You are about to permanently delete this exam:",
+    printingLabel: "Preparing print...",
+    printFallbackMsg: "Direct printing is blocked in the embedded preview: the print-ready PDF has been downloaded automatically.",
   },
 };

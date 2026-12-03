@@ -105,6 +105,8 @@ const METHOD_MAP: Record<string, Record<Language, string>> = {
   chèque: { it: 'Assegno', ar: 'شيك', fr: 'Chèque', en: 'Check' },
   cheque: { it: 'Assegno', ar: 'شيك', fr: 'Chèque', en: 'Check' },
   assegno: { it: 'Assegno', ar: 'شيك', fr: 'Chèque', en: 'Check' },
+  'mobile money': { it: 'Mobile Money', ar: 'الدفع عبر الهاتف', fr: 'Mobile Money', en: 'Mobile Money' },
+  'الدفع عبر الهاتف': { it: 'Mobile Money', ar: 'الدفع عبر الهاتف', fr: 'Mobile Money', en: 'Mobile Money' },
 };
 
 export function localizePaymentMethod(method: string, lang: Language): string {

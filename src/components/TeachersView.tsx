@@ -42,11 +42,16 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     e.preventDefault();
     if (!newFullName.trim()) return;
 
+    const parsedClasses = newClasses
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
+
     const newTeacher: Teacher = {
       id: `prof-${Date.now()}`,
-      fullName: newFullName,
+      fullName: newFullName.trim(),
       subject: newSubject,
-      classGroups: newClasses.split(',').map((c) => c.trim()),
+      classGroups: parsedClasses.length > 0 ? parsedClasses : ['6ème A'],
       email: newEmail || `${newFullName.toLowerCase().replace(/\s+/g, '.')}@madrasa.com`,
       phone: newPhone || '+212 600 00 00 00',
       status: 'ACTIVE',
@@ -266,8 +271,18 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             placeholder={t.searchTeacherPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full ltr:pl-9 ltr:pr-4 rtl:pr-9 rtl:pl-4 py-2 text-sm rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#00288e]"
+            className="w-full ltr:pl-9 ltr:pr-8 rtl:pr-9 rtl:pl-8 py-2 text-sm rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#00288e]"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 rtl:right-auto rtl:left-3"
+              aria-label={t.close}
+            >
+              <span className="material-symbols-outlined text-sm">close</span>
+            </button>
+          )}
         </div>
 
         {/* Subject Filter Pills */}

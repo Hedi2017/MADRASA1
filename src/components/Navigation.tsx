@@ -74,9 +74,10 @@ export const Navigation: React.FC<NavigationProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => onTabChange('more')}
           className={`flex flex-col items-center justify-center px-3 py-1.5 rounded-xl transition-all duration-150 active:scale-95 ${
-            currentTab === 'more'
+            currentTab === 'more' || currentTab === 'teachers' || currentTab === 'exams' || currentTab === 'reports'
               ? 'bg-[#1e40af] text-white font-medium'
               : 'text-slate-600 hover:bg-slate-100'
           }`}

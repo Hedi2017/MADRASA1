@@ -26,6 +26,8 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [printNotice, setPrintNotice] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   if (!isOpen || !student) return null;
@@ -84,8 +86,9 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
   const overallAverage = totalCoefficients > 0 ? (totalPoints / totalCoefficients).toFixed(2) : '15.00';
 
   const handleDownloadPdf = async () => {
-    if (!printAreaRef.current || isDownloadingPdf) return;
+    if (!printAreaRef.current || isDownloadingPdf || isPrinting) return;
     setPdfError(null);
+    setPrintNotice(null);
     setIsDownloadingPdf(true);
     try {
       const safeName = (student.fullName || 'Bulletin').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]+/g, '_');
@@ -97,10 +100,22 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
     }
   };
 
-  const handlePrint = () => {
-    if (!printAreaRef.current) return;
+  const handlePrint = async () => {
+    if (!printAreaRef.current || isPrinting || isDownloadingPdf) return;
     setPdfError(null);
-    printElementIsolated(printAreaRef.current);
+    setPrintNotice(null);
+    setIsPrinting(true);
+    try {
+      const safeName = (student.fullName || 'Bulletin').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]+/g, '_');
+      const mode = await printElementIsolated(printAreaRef.current, `Bulletin_${safeName}_Print.pdf`);
+      if (mode === 'pdf-fallback') {
+        setPrintNotice(t.printFallbackMsg);
+      }
+    } catch {
+      setPdfError(t.pdfErrorMsg);
+    } finally {
+      setIsPrinting(false);
+    }
   };
 
   return (
@@ -116,15 +131,18 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
             <button
               type="button"
               onClick={handlePrint}
-              className="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all"
+              disabled={isPrinting || isDownloadingPdf}
+              className="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all disabled:opacity-60"
             >
-              <span className="material-symbols-outlined text-sm">print</span>
-              <span>{t.printBtn}</span>
+              <span className="material-symbols-outlined text-sm">
+                {isPrinting ? 'hourglass_top' : 'print'}
+              </span>
+              <span>{isPrinting ? t.printingLabel : t.printBtn}</span>
             </button>
             <button
               type="button"
               onClick={handleDownloadPdf}
-              disabled={isDownloadingPdf}
+              disabled={isDownloadingPdf || isPrinting}
               className="px-4 py-1.5 bg-[#00288e] hover:bg-blue-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all disabled:opacity-60 shadow-xs"
             >
               <span className="material-symbols-outlined text-sm">
@@ -142,6 +160,13 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
             </button>
           </div>
         </div>
+
+        {printNotice && (
+          <div className="mx-6 mt-3 p-2.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-[#00288e] font-semibold flex items-center gap-2">
+            <span className="material-symbols-outlined text-base shrink-0">info</span>
+            <span>{printNotice}</span>
+          </div>
+        )}
 
         {pdfError && (
           <div className="mx-6 mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold">

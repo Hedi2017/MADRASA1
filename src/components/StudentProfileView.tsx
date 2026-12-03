@@ -19,6 +19,7 @@ interface StudentProfileViewProps {
   onDeleteStudent: (student: Student) => void;
   onGenerateReportCard: (student: Student) => void;
   onAddTransaction: (student: Student) => void;
+  onPrintTransaction?: (student: Student, tx: PaymentTransaction) => void;
   onEditTransaction: (student: Student, tx: PaymentTransaction) => void;
   onDeleteTransaction: (student: Student, tx: PaymentTransaction) => void;
 }
@@ -34,6 +35,7 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   onDeleteStudent,
   onGenerateReportCard,
   onAddTransaction,
+  onPrintTransaction,
   onEditTransaction,
   onDeleteTransaction,
 }) => {
@@ -468,6 +470,16 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
                       </td>
                       <td className="p-4 text-right rtl:text-left">
                         <div className="inline-flex items-center gap-1">
+                          {onPrintTransaction && (
+                            <button
+                              type="button"
+                              onClick={() => onPrintTransaction(student, tx)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-[#00288e] hover:bg-blue-50 transition-colors"
+                              title={t.generatePdfReceipt}
+                            >
+                              <span className="material-symbols-outlined text-lg">print</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onEditTransaction(student, tx)}

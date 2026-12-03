@@ -1004,6 +1004,35 @@ export default function App() {
             onGenerateReportCard={() => setIsReportCardOpen(true)}
             onAddTransaction={() => setIsAddPaymentOpen(true)}
             onEditTransaction={(stud, tx) => setEditingStudentTx({ student: stud, tx })}
+            onPrintTransaction={(stud, tx) => {
+              const matchedReceipt = receipts.find((r) => r.id === tx.id);
+              if (matchedReceipt) {
+                handleOpenReceiptPrint(matchedReceipt);
+              } else {
+                const initials =
+                  stud.fullName
+                    .split(' ')
+                    .map((n) => n[0])
+                    .join('')
+                    .toUpperCase()
+                    .slice(0, 4) || 'ST';
+                handleOpenReceiptPrint({
+                  id: tx.id,
+                  studentName: stud.fullName,
+                  studentInitials: initials,
+                  matricule: stud.matricule,
+                  amount: tx.amount,
+                  currency: tx.currency || '€',
+                  date: tx.date,
+                  status:
+                    tx.status === 'PAID'
+                      ? 'CONFIRMED'
+                      : tx.status === 'PARTIAL'
+                      ? 'PARTIAL'
+                      : 'PENDING',
+                });
+              }
+            }}
             onDeleteTransaction={(stud, tx) =>
               setDeletingTarget({
                 type: 'payment',

@@ -26,7 +26,8 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
  */
 export async function downloadElementAsPdf(
   element: HTMLElement,
-  filename: string
+  filename: string,
+  options?: { autoPrint?: boolean }
 ): Promise<void> {
   if (document.fonts && document.fonts.ready) {
     try {
@@ -42,9 +43,21 @@ export async function downloadElementAsPdf(
     allowTaint: false,
     backgroundColor: '#ffffff',
     logging: false,
-    windowWidth: element.scrollWidth,
-    windowHeight: element.scrollHeight,
+    scrollX: 0,
+    scrollY: 0,
+    onclone: (clonedDoc) => {
+      // Reset scrollable parent containers in the clone so nothing gets clipped
+      clonedDoc.querySelectorAll('.overflow-y-auto').forEach((el) => {
+        (el as HTMLElement).scrollTop = 0;
+        (el as HTMLElement).style.overflow = 'visible';
+        (el as HTMLElement).style.maxHeight = 'none';
+      });
+    },
   });
+
+  if (!canvas.width || !canvas.height) {
+    throw new Error('Empty canvas generated');
+  }
 
   const pdf = new jsPDF({
     orientation: 'portrait',
@@ -87,16 +100,24 @@ export async function downloadElementAsPdf(
     }
   }
 
+  if (options?.autoPrint) {
+    pdf.autoPrint();
+  }
+
   const pdfBlob = pdf.output('blob');
   const safeFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
   triggerBlobDownload(pdfBlob, safeFilename);
 }
 
 /**
- * Isolates a specific printable element inside #print-root so window.print()
- * prints ONLY the receipt/report card cleanly instead of the dimmed modal backdrop.
+ * Attempts isolated native printing via #print-root.
+ * If the browser/sandboxed iframe blocks window.print() (no `beforeprint` event fires),
+ * automatically falls back to generating and downloading a print-ready PDF with autoPrint().
  */
-export function printElementIsolated(element: HTMLElement): void {
+export async function printElementIsolated(
+  element: HTMLElement,
+  fallbackFilename = 'Document_Print.pdf'
+): Promise<'native' | 'pdf-fallback'> {
   let printRoot = document.getElementById('print-root');
   if (!printRoot) {
     printRoot = document.createElement('div');
@@ -113,19 +134,42 @@ export function printElementIsolated(element: HTMLElement): void {
   clone.style.width = '100%';
   printRoot.appendChild(clone);
 
+  let beforePrintFired = false;
+  const onBeforePrint = () => {
+    beforePrintFired = true;
+  };
+
   const cleanup = () => {
     if (printRoot) {
       printRoot.innerHTML = '';
     }
+    window.removeEventListener('beforeprint', onBeforePrint);
     window.removeEventListener('afterprint', cleanup);
   };
 
+  window.addEventListener('beforeprint', onBeforePrint);
   window.addEventListener('afterprint', cleanup);
-  setTimeout(() => {
-    try {
-      window.print();
-    } finally {
-      setTimeout(cleanup, 1000);
-    }
-  }, 50);
+
+  // Give the browser one frame to attach #print-root before calling print()
+  await new Promise((resolve) => setTimeout(resolve, 60));
+
+  try {
+    window.print();
+  } catch {
+    beforePrintFired = false;
+  }
+
+  // Wait briefly to see if the native print dialog actually opened
+  await new Promise((resolve) => setTimeout(resolve, 220));
+
+  if (beforePrintFired) {
+    setTimeout(cleanup, 1200);
+    return 'native';
+  }
+
+  // Native window.print() was silently blocked (e.g., sandboxed preview iframe):
+  // fall back to downloading a print-ready PDF with embedded autoPrint metadata.
+  cleanup();
+  await downloadElementAsPdf(element, fallbackFilename, { autoPrint: true });
+  return 'pdf-fallback';
 }
