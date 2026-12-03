@@ -59,18 +59,46 @@
     margin: 10mm;
   }
 
+  html,
   body {
     background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
   }
 
-  body > *:not(#print-root) {
+  /* Automatically hide all UI chrome, open modals, overlays, navbars, and .no-print controls */
+  body > *:not(#print-root),
+  body.print-mode-active > *:not(#print-root),
+  [data-print-hidden="true"],
+  .no-print,
+  [data-no-print="true"],
+  [role="dialog"],
+  [aria-modal="true"],
+  header,
+  nav {
     display: none !important;
+    visibility: hidden !important;
+  }
+
+  #print-root,
+  #print-root * {
+    visibility: visible !important;
   }
 
   #print-root {
     display: block !important;
+    position: static !important;
     width: 100% !important;
     background: #ffffff !important;
+    color: #0b1c30 !important;
+  }
+
+  #print-root header,
+  #print-root nav {
+    display: block !important;
+    visibility: visible !important;
   }
 }
 

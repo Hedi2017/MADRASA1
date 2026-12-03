@@ -3,7 +3,8 @@ import { Student, Teacher, FinancialReceipt, PaymentTransaction, NotificationIte
 import { Language, Translations } from '../i18n/translations';
 import { localizeDateLabel, localizeNotification, localizeSubject, normalizeSubjectName } from '../i18n/localizeData';
 import { SchoolLogoAvatar } from '../utils/schoolLogoHelper';
-import { downloadElementAsPdf, printElementIsolated } from '../utils/pdfExporter';
+import { downloadElementAsPdf } from '../utils/pdfExporter';
+import { printView } from '../utils/printView';
 
 // Add Student Modal
 interface AddStudentModalProps {
@@ -581,7 +582,10 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
     setIsPrinting(true);
     try {
       const safeRef = receiptNum.replace(/[^a-zA-Z0-9_\-]+/g, '_');
-      const mode = await printElementIsolated(receiptAreaRef.current, `Receipt_${safeRef}_Print.pdf`);
+      const mode = await printView(receiptAreaRef.current, {
+        fallbackFilename: `Receipt_${safeRef}_Print.pdf`,
+        title: `${t.officialReceipt} - ${receiptNum}`,
+      });
       if (mode === 'pdf-fallback') {
         setPrintNotice(t.printFallbackMsg);
       }
@@ -596,7 +600,7 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 my-auto">
         {/* Clean Modal Top Bar (prevents Close button overlapping Official Receipt badge) */}
-        <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div className="no-print px-6 py-3.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-3">
           <span className="text-xs font-bold text-slate-700 flex items-center gap-2 truncate">
             <span className="material-symbols-outlined text-[#00288e] text-lg">receipt_long</span>
             <span className="truncate">{t.officialReceipt} • {receiptNum}</span>

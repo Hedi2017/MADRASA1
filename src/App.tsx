@@ -1077,7 +1077,14 @@ export default function App() {
         )}
 
         {currentTab === 'reports' && (
-          <ReportsView t={t} students={students} receipts={receipts} expenses={expenses} />
+          <ReportsView
+            t={t}
+            currentLang={currentLang}
+            schoolProfile={schoolProfile}
+            students={students}
+            receipts={receipts}
+            expenses={expenses}
+          />
         )}
 
         {currentTab === 'finance' && (

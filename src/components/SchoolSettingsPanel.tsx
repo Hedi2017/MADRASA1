@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { User, sendPasswordResetEmail } from 'firebase/auth';
-import { auth } from '../firebase';
+import { auth, getAuthActionCodeSettings } from '../firebase';
 import { SchoolProfile } from '../types';
 import { Translations } from '../i18n/translations';
 import { compressSchoolLogoFile, SchoolLogoAvatar } from '../utils/schoolLogoHelper';
@@ -89,7 +89,7 @@ export const SchoolSettingsPanel: React.FC<SchoolSettingsPanelProps> = ({
     if (!user.email) return;
     setErrorMsg(null);
     try {
-      await sendPasswordResetEmail(auth, user.email);
+      await sendPasswordResetEmail(auth, user.email, getAuthActionCodeSettings());
       setResetSent(true);
       setTimeout(() => setResetSent(false), 5000);
     } catch (err) {

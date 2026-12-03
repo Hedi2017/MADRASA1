@@ -10,6 +10,18 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export const PRODUCTION_APP_URL = 'https://madrasa-manager.netlify.app';
+
+export function getAuthActionCodeSettings() {
+  if (typeof window !== 'undefined' && window.location.hostname === 'madrasa-manager.netlify.app') {
+    return {
+      url: PRODUCTION_APP_URL,
+      handleCodeInApp: false,
+    };
+  }
+  return undefined;
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',

@@ -410,6 +410,19 @@ export interface Translations {
   confirmDeleteExamMsg: string;
   printingLabel: string;
   printFallbackMsg: string;
+  exportPdfBtn: string;
+  exportFinancialSummaryPdf: string;
+  exportFinancialSummaryDesc: string;
+  exportStudentsListPdf: string;
+  exportStudentsListDesc: string;
+  exportFullReportPdf: string;
+  exportFullReportDesc: string;
+  exportSuccessMsg: string;
+  generatedOnLabel: string;
+  financialReportHeading: string;
+  studentsReportHeading: string;
+  tuitionPaidRatioLabel: string;
+  noRecordsLabel: string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -814,6 +827,19 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteExamMsg: "Stai per eliminare definitivamente questo esame:",
     printingLabel: "Stampa in corso...",
     printFallbackMsg: "La stampa diretta è bloccata dall'anteprima integrata: il PDF pronto per la stampa è stato scaricato automaticamente.",
+    exportPdfBtn: "Esporta in PDF",
+    exportFinancialSummaryPdf: "Riepilogo Finanziario (PDF)",
+    exportFinancialSummaryDesc: "Entrate, spese, saldo netto e ricevute",
+    exportStudentsListPdf: "Elenco degli Studenti (PDF)",
+    exportStudentsListDesc: "Anagrafica, classi, medie, presenze e rette",
+    exportFullReportPdf: "Rapporto Completo (PDF)",
+    exportFullReportDesc: "Cruscotto completo delle statistiche scolastiche",
+    exportSuccessMsg: "Documento PDF generato e scaricato con successo.",
+    generatedOnLabel: "Generato il",
+    financialReportHeading: "Riepilogo Finanziario Ufficiale",
+    studentsReportHeading: "Elenco Ufficiale degli Studenti",
+    tuitionPaidRatioLabel: "Retta Pagata",
+    noRecordsLabel: "Nessun record registrato",
   },
   ar: {
     appName: "مدرسة مانيجر",
@@ -1216,6 +1242,19 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteExamMsg: "أنت على وشك حذف هذا الامتحان نهائياً:",
     printingLabel: "جاري التحضير للطباعة...",
     printFallbackMsg: "الطباعة المباشرة محظورة داخل نافذة المعاينة: تم تحميل ملف PDF الجاهز للطباعة تلقائياً.",
+    exportPdfBtn: "تصدير PDF",
+    exportFinancialSummaryPdf: "الملخص المالي (PDF)",
+    exportFinancialSummaryDesc: "الإيرادات والمصروفات والرصيد الصافي والإيصالات",
+    exportStudentsListPdf: "قائمة الطلاب (PDF)",
+    exportStudentsListDesc: "القائمة الرسمية مع الأقسام والمعدلات والحضور والرسوم",
+    exportFullReportPdf: "التقرير الشامل (PDF)",
+    exportFullReportDesc: "نسخة كاملة من لوحة التقارير والإحصائيات",
+    exportSuccessMsg: "تم إنشاء وتحميل ملف PDF بنجاح.",
+    generatedOnLabel: "تاريخ الإصدار",
+    financialReportHeading: "التقرير المالي الرسمي",
+    studentsReportHeading: "القائمة الرسمية للطلاب",
+    tuitionPaidRatioLabel: "الرسوم المدفوعة",
+    noRecordsLabel: "لا توجد سجلات مسجلة",
   },
   fr: {
     appName: "MADRASA MANAGER",
@@ -1618,6 +1657,19 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteExamMsg: "Vous êtes sur le point de supprimer définitivement cet examen :",
     printingLabel: "Impression en cours...",
     printFallbackMsg: "L'impression directe est bloquée dans l'aperçu intégré : le PDF prêt à imprimer a été téléchargé automatiquement.",
+    exportPdfBtn: "Exporter en PDF",
+    exportFinancialSummaryPdf: "Récapitulatif financier (PDF)",
+    exportFinancialSummaryDesc: "Revenus, dépenses, solde net et reçus",
+    exportStudentsListPdf: "Liste des élèves (PDF)",
+    exportStudentsListDesc: "Effectifs, classes, moyennes, assiduité et scolarité",
+    exportFullReportPdf: "Rapport complet (PDF)",
+    exportFullReportDesc: "Vue complète des statistiques et bilans",
+    exportSuccessMsg: "Document PDF généré et téléchargé avec succès.",
+    generatedOnLabel: "Généré le",
+    financialReportHeading: "Récapitulatif Financier Officiel",
+    studentsReportHeading: "Liste Officielle des Élèves",
+    tuitionPaidRatioLabel: "Scolarité payée",
+    noRecordsLabel: "Aucun enregistrement",
   },
   en: {
     appName: "MADRASA MANAGER",
@@ -2020,5 +2072,18 @@ export const translations: Record<Language, Translations> = {
     confirmDeleteExamMsg: "You are about to permanently delete this exam:",
     printingLabel: "Preparing print...",
     printFallbackMsg: "Direct printing is blocked in the embedded preview: the print-ready PDF has been downloaded automatically.",
+    exportPdfBtn: "Export PDF",
+    exportFinancialSummaryPdf: "Financial Summary (PDF)",
+    exportFinancialSummaryDesc: "Revenues, expenses, net balance & receipts",
+    exportStudentsListPdf: "Student List (PDF)",
+    exportStudentsListDesc: "Roster, classes, averages, attendance & tuition",
+    exportFullReportPdf: "Full Analytics Report (PDF)",
+    exportFullReportDesc: "Complete snapshot of academic & financial stats",
+    exportSuccessMsg: "PDF document generated and downloaded successfully.",
+    generatedOnLabel: "Generated on",
+    financialReportHeading: "Official Financial Summary",
+    studentsReportHeading: "Official Student Roster",
+    tuitionPaidRatioLabel: "Tuition Paid",
+    noRecordsLabel: "No records available",
   },
 };

@@ -10,7 +10,7 @@ import {
   signOut,
   reload,
 } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase';
+import { auth, googleProvider, getAuthActionCodeSettings } from '../firebase';
 import { Language, Translations } from '../i18n/translations';
 
 interface AuthScreenProps {
@@ -136,7 +136,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       if (!email.trim()) return;
       setIsLoading(true);
       try {
-        await sendPasswordResetEmail(auth, email.trim());
+        await sendPasswordResetEmail(auth, email.trim(), getAuthActionCodeSettings());
         setSuccessMsg(t.authResetSent);
       } catch (err) {
         setErrorMsg(mapAuthError(err));
@@ -168,7 +168,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         if (schoolName.trim()) {
           localStorage.setItem(`pending_school_${cred.user.uid}`, schoolName.trim());
         }
-        await sendEmailVerification(cred.user);
+        await sendEmailVerification(cred.user, getAuthActionCodeSettings());
         setSuccessMsg(t.authVerifySent);
       } catch (err) {
         setErrorMsg(mapAuthError(err));
@@ -195,7 +195,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setSuccessMsg(null);
     setIsLoading(true);
     try {
-      await sendEmailVerification(unverifiedUser);
+      await sendEmailVerification(unverifiedUser, getAuthActionCodeSettings());
       setSuccessMsg(t.authVerifySent);
     } catch (err) {
       setErrorMsg(mapAuthError(err));

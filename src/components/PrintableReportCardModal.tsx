@@ -3,7 +3,8 @@ import { Student, SchoolProfile, OFFICIAL_SUBJECTS } from '../types';
 import { Language, Translations } from '../i18n/translations';
 import { localizeSubject, normalizeSubjectName } from '../i18n/localizeData';
 import { SchoolLogoAvatar } from '../utils/schoolLogoHelper';
-import { downloadElementAsPdf, printElementIsolated } from '../utils/pdfExporter';
+import { downloadElementAsPdf } from '../utils/pdfExporter';
+import { printView } from '../utils/printView';
 
 interface PrintableReportCardModalProps {
   t: Translations;
@@ -107,7 +108,10 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
     setIsPrinting(true);
     try {
       const safeName = (student.fullName || 'Bulletin').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]+/g, '_');
-      const mode = await printElementIsolated(printAreaRef.current, `Bulletin_${safeName}_Print.pdf`);
+      const mode = await printView(printAreaRef.current, {
+        fallbackFilename: `Bulletin_${safeName}_Print.pdf`,
+        title: `${t.academicBulletin} - ${student.fullName}`,
+      });
       if (mode === 'pdf-fallback') {
         setPrintNotice(t.printFallbackMsg);
       }
@@ -122,7 +126,7 @@ export const PrintableReportCardModal: React.FC<PrintableReportCardModalProps> =
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div className="bg-white w-full max-w-3xl rounded-3xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Controls Bar */}
-        <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div className="no-print px-6 py-4 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-bold text-slate-800 flex items-center gap-2">
             <span className="material-symbols-outlined text-[#00288e]">school</span>
             {t.academicBulletin} - {student.fullName}

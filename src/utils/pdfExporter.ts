@@ -46,8 +46,12 @@ export async function downloadElementAsPdf(
     scrollX: 0,
     scrollY: 0,
     onclone: (clonedDoc) => {
+      // Hide UI-only controls inside cloned capture
+      clonedDoc.querySelectorAll('.no-print, [data-no-print="true"]').forEach((el) => {
+        (el as HTMLElement).style.display = 'none';
+      });
       // Reset scrollable parent containers in the clone so nothing gets clipped
-      clonedDoc.querySelectorAll('.overflow-y-auto').forEach((el) => {
+      clonedDoc.querySelectorAll('.overflow-y-auto, .overflow-x-auto').forEach((el) => {
         (el as HTMLElement).scrollTop = 0;
         (el as HTMLElement).style.overflow = 'visible';
         (el as HTMLElement).style.maxHeight = 'none';
@@ -107,69 +111,4 @@ export async function downloadElementAsPdf(
   const pdfBlob = pdf.output('blob');
   const safeFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
   triggerBlobDownload(pdfBlob, safeFilename);
-}
-
-/**
- * Attempts isolated native printing via #print-root.
- * If the browser/sandboxed iframe blocks window.print() (no `beforeprint` event fires),
- * automatically falls back to generating and downloading a print-ready PDF with autoPrint().
- */
-export async function printElementIsolated(
-  element: HTMLElement,
-  fallbackFilename = 'Document_Print.pdf'
-): Promise<'native' | 'pdf-fallback'> {
-  let printRoot = document.getElementById('print-root');
-  if (!printRoot) {
-    printRoot = document.createElement('div');
-    printRoot.id = 'print-root';
-    document.body.appendChild(printRoot);
-  }
-
-  printRoot.innerHTML = '';
-  printRoot.setAttribute('dir', document.documentElement.dir || 'ltr');
-
-  const clone = element.cloneNode(true) as HTMLElement;
-  clone.style.maxHeight = 'none';
-  clone.style.overflow = 'visible';
-  clone.style.width = '100%';
-  printRoot.appendChild(clone);
-
-  let beforePrintFired = false;
-  const onBeforePrint = () => {
-    beforePrintFired = true;
-  };
-
-  const cleanup = () => {
-    if (printRoot) {
-      printRoot.innerHTML = '';
-    }
-    window.removeEventListener('beforeprint', onBeforePrint);
-    window.removeEventListener('afterprint', cleanup);
-  };
-
-  window.addEventListener('beforeprint', onBeforePrint);
-  window.addEventListener('afterprint', cleanup);
-
-  // Give the browser one frame to attach #print-root before calling print()
-  await new Promise((resolve) => setTimeout(resolve, 60));
-
-  try {
-    window.print();
-  } catch {
-    beforePrintFired = false;
-  }
-
-  // Wait briefly to see if the native print dialog actually opened
-  await new Promise((resolve) => setTimeout(resolve, 220));
-
-  if (beforePrintFired) {
-    setTimeout(cleanup, 1200);
-    return 'native';
-  }
-
-  // Native window.print() was silently blocked (e.g., sandboxed preview iframe):
-  // fall back to downloading a print-ready PDF with embedded autoPrint metadata.
-  cleanup();
-  await downloadElementAsPdf(element, fallbackFilename, { autoPrint: true });
-  return 'pdf-fallback';
 }
